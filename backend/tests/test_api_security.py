@@ -63,3 +63,21 @@ def test_leader_dashboard_handles_sqlite_datetime_roundtrip(client: TestClient):
     response = client.get("/api/v1/dashboard", headers=headers)
     assert response.status_code == 200, response.text
     assert "active_orders" in response.json().get("metrics", {})
+
+
+def test_demo_workspace_opens_without_login(client: TestClient):
+    session = client.get("/api/v1/demo/session?role=leader")
+    assert session.status_code == 200, session.text
+    assert session.json()["role"] == "leader"
+    dashboard = client.get("/api/v1/dashboard")
+    assert dashboard.status_code == 200, dashboard.text
+
+
+def test_demo_role_header_switches_to_member_scope(client: TestClient):
+    session = client.get("/api/v1/demo/session?role=member")
+    assert session.status_code == 200, session.text
+    assert session.json()["role"] == "member"
+    tasks = client.get("/api/v1/tasks/mine", headers={"X-Sangath-Demo-Role": "member"})
+    assert tasks.status_code == 200, tasks.text
+    dashboard = client.get("/api/v1/dashboard", headers={"X-Sangath-Demo-Role": "member"})
+    assert dashboard.status_code == 403

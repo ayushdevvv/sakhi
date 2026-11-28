@@ -25,33 +25,22 @@ This creates `.venv`, installs backend and frontend dependencies, and creates lo
 .\scripts\run_all.ps1
 ```
 
+The default local build has **no login or OTP screen**. It opens directly to the group overview using a clearly labelled synthetic demo workspace.
+
 Open:
 
 - Frontend: http://localhost:5173
 - Backend health: http://127.0.0.1:8000/health
 - Development API docs: http://127.0.0.1:8000/docs
 
-## 4. Demo accounts
+## 4. Switch between the leader and member experiences
 
-| Role | Email | Password |
-|---|---|---|
-| Group leader | `leader@sangath.demo` | `Leader@Sangath2026!` |
-| Treasurer | `treasurer@sangath.demo` | `Treasurer@2026!` |
-| Member | `member@sangath.demo` | `Member@Sangath2026!` |
-| Inspector | `inspector@sangath.demo` | `Inspector@2026!` |
+- The app opens as the seeded group leader on the Overview page.
+- In the left sidebar, choose **Preview member experience** to open the member app directly.
+- Choose **Leader view** in the member header to return to the group workspace.
+- The same synthetic group and member records are used across both views.
 
-All names, orders, task quantities, prices, skills, capacities and earnings in the seeded local demo are synthetic. They are only for testing workflows.
-
-## 5. First walkthrough
-
-1. Sign in as the leader and open the seeded cloth-bag order.
-2. Review TrueCost and Promise-to-Deliver.
-3. Generate a FairWork proposal. Skill-specific allocation uses leader-verified skills and respects one shared capacity budget per member.
-4. Sign in as the member to accept an assignment and report progress.
-5. Review submitted work as an inspector and make the human QC decision.
-6. Open MyEarning Passbook as the member.
-7. Draft and approve a settlement as authorised group roles. Record an external payment reference only after payment is made outside Sangath.
-8. Open Reports to inspect public SHG programme context and the State/UT SHE-LEAPS enterprise table.
+This no-login mode is only for local development (`ENVIRONMENT=development`, `DEMO_MODE=true`, `VITE_DEMO_MODE=true`). It uses a fixed demo role header, not real authentication. Never expose it publicly or enter real personal or financial data.
 
 ## Before using real SHG data
 

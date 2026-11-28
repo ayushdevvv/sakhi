@@ -5,10 +5,14 @@ export function setToken(token) { localStorage.setItem("sangath_token", token); 
 export function clearToken() { localStorage.removeItem("sangath_token"); }
 
 export async function api(path, options = {}) {
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  const { demoRole, ...requestOptions } = options;
+  const headers = { "Content-Type": "application/json", ...(requestOptions.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  else if (import.meta.env.VITE_DEMO_MODE === "true") {
+    headers["X-Sangath-Demo-Role"] = demoRole || localStorage.getItem("sangath_demo_role") || "leader";
+  }
+  const response = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers });
   const contentType = response.headers.get("content-type") || "";
   const body = contentType.includes("application/json") ? await response.json() : await response.text();
   if (!response.ok) {

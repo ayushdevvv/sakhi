@@ -82,16 +82,13 @@ Open:
 
 The API seeds a clearly labelled synthetic demo SHG when `SEED_DEMO=true`.
 
-### Demo accounts
+### No-login local preview
 
-| Role | Email | Password |
-|---|---|---|
-| Group leader | `leader@sangath.demo` | `Leader@Sangath2026!` |
-| Treasurer | `treasurer@sangath.demo` | `Treasurer@2026!` |
-| Member | `member@sangath.demo` | `Member@Sangath2026!` |
-| Inspector | `inspector@sangath.demo` | `Inspector@2026!` |
+The default frontend environment sets `VITE_DEMO_MODE=true`. The app opens directly to the group overview; there is no login or OTP screen. Use **Preview member experience** at the bottom of the left navigation to switch between the group leader and the seeded member workspace, then use **Leader view** to return.
 
-The demo account panel is visible only when `VITE_SHOW_DEMO_ACCOUNTS=true` in the frontend environment. Never enable demo accounts on an internet-facing deployment.
+The API resolves a fixed seeded demo identity from `X-Sangath-Demo-Role`. This bypass is accepted only when both `DEMO_MODE=true` and `ENVIRONMENT=development`. It is intentionally convenient for local demos and is **not authentication**. Do not expose this mode on a shared network or public deployment, and never enter real member, buyer or financial data into the demo workspace.
+
+For a secured deployment, set `VITE_DEMO_MODE=false` and use the normal authenticated sign-in flow with `DEMO_MODE=false`, `SEED_DEMO=false`, PostgreSQL and the production release gates in `docs/DEPLOYMENT.md`.
 
 ## Quick start on macOS / Linux
 

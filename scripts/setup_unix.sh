@@ -16,6 +16,10 @@ if [[ ! -f backend/.env ]]; then
   SECRET="$(.venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(48))')"
   sed "s/replace-with-a-unique-random-secret-at-least-32-characters/${SECRET}/" backend/.env.example > backend/.env
 fi
-[[ -f frontend/.env ]] || cp frontend/.env.example frontend/.env
+if [[ ! -f frontend/.env ]]; then
+  cp frontend/.env.example frontend/.env
+elif ! grep -q '^VITE_DEMO_MODE=' frontend/.env; then
+  printf '\nVITE_DEMO_MODE=true\n' >> frontend/.env
+fi
 (cd frontend && npm install --no-audit --no-fund)
 echo "Setup complete. Run scripts/run_all.sh."

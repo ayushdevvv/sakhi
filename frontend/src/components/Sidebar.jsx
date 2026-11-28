@@ -19,7 +19,7 @@ const items = [
   { key: "settings", label: "Settings & data", icon: Settings, section: "ADMINISTRATION" },
 ];
 
-export default function Sidebar({ active, onNavigate, user, onLogout, onMemberMode }) {
+export default function Sidebar({ active, onNavigate, user, onMemberMode }) {
   return <aside className="sidebar">
     <div className="brand-lockup">
       <div className="brand-mark"><HeartHandshake size={22} strokeWidth={2.2}/></div>
@@ -43,7 +43,7 @@ export default function Sidebar({ active, onNavigate, user, onLogout, onMemberMo
     <div className="sidebar-bottom">
       <div className="demo-card"><div className="demo-spark"><WandSparkles size={18}/></div><div><strong>{user?.demo_mode ? "Demo workspace" : "Live workspace"}</strong><small>{user?.demo_mode ? "Synthetic sample records" : "Group operations"}</small></div><span className="demo-dot"/></div>
       {user?.demo_mode && <button className="member-switch" onClick={onMemberMode}><Users size={17}/><span>Preview member experience</span><ChevronRight size={16}/></button>}
-      <div className="sidebar-user"><div className="avatar avatar-dark">{user?.full_name?.split(" ").map(x=>x[0]).slice(0,2).join("") || "US"}</div><div className="user-copy"><strong>{user?.full_name || "Group leader"}</strong><small>{user?.role?.replaceAll("_", " ") || "Leader"}</small></div><button onClick={onLogout} className="logout-link">Sign out</button></div>
+      <div className="sidebar-user"><div className="avatar avatar-dark">{user?.full_name?.split(" ").map(x=>x[0]).slice(0,2).join("") || "US"}</div><div className="user-copy"><strong>{user?.full_name || "Group leader"}</strong><small>{user?.demo_mode ? "Demo identity · no sign in" : (user?.role?.replaceAll("_", " ") || "Leader")}</small></div></div>
     </div>
   </aside>;
 }

@@ -9,6 +9,7 @@ export async function queueMutation(mutation) {
     ...mutation,
     mutation_id: mutation.mutation_id || crypto.randomUUID(),
     status: "pending",
+    demo_role: localStorage.getItem("sangath_demo_role") || "leader",
     created_at: new Date().toISOString(),
   };
   await db.mutations.put(row);
@@ -35,13 +36,26 @@ export async function flushOfflineQueue() {
   if (!navigator.onLine) return { sent: 0, pending: await queuedCount() };
   const pending = await pendingMutations();
   if (!pending.length) return { sent: 0, pending: 0 };
-  const response = await api("/sync/push", {
-    method: "POST",
-    body: JSON.stringify(pending.map(({ mutation_id, mutation_type, entity_id, payload, base_version }) => ({
-      mutation_id, mutation_type, entity_id, payload, base_version,
-    }))),
-  });
-  for (const result of response.results || []) {
+  // Replay each local-demo actor's mutations under the same demo role that
+  // created them. This prevents a role switch from replaying a member update
+  // with the leader identity (or vice versa).
+  const groups = new Map();
+  for (const row of pending) {
+    const role = row.demo_role || localStorage.getItem("sangath_demo_role") || "leader";
+    groups.set(role, [...(groups.get(role) || []), row]);
+  }
+  const allResults = [];
+  for (const [role, rows] of groups) {
+    const response = await api("/sync/push", {
+      method: "POST",
+      demoRole: role,
+      body: JSON.stringify(rows.map(({ mutation_id, mutation_type, entity_id, payload, base_version }) => ({
+        mutation_id, mutation_type, entity_id, payload, base_version,
+      }))),
+    });
+    allResults.push(...(response.results || []));
+  }
+  for (const result of allResults) {
     const row = await db.mutations.where("mutation_id").equals(result.mutation_id).first();
     if (!row) continue;
     if (result.status === "accepted") {
@@ -54,8 +68,8 @@ export async function flushOfflineQueue() {
       });
     }
   }
-  return { sent: (response.results || []).filter(x => x.status === "accepted").length,
-    rejected: await rejectedCount(), pending: await queuedCount(), results: response.results };
+  return { sent: allResults.filter(x => x.status === "accepted").length,
+    rejected: await rejectedCount(), pending: await queuedCount(), results: allResults };
 }
 
 export async function removeQueuedMutation(mutationId) {

@@ -51,7 +51,7 @@ app.add_middleware(
     allow_origins=settings.cors_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Sangath-Demo-Role"],
 )
 
 
@@ -242,6 +242,26 @@ def startup():
 def health():
     return {"status": "ok", "service": "sangath-api", "environment": settings.environment, "time": now_utc().isoformat(),
             "demo_mode": settings.demo_mode, "seed_demo": settings.seed_demo}
+
+
+@app.get(settings.api_v1_prefix + "/demo/session")
+def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_db)):
+    """Return a seeded demo identity without login; disabled outside demo mode."""
+    if not (settings.demo_mode and settings.environment.lower() == "development"):
+        raise HTTPException(status_code=404, detail="Demo workspace is disabled")
+    demo_accounts = {
+        "leader": "leader@sangath.demo",
+        "treasurer": "treasurer@sangath.demo",
+        "member": "member@sangath.demo",
+        "inspector": "inspector@sangath.demo",
+    }
+    email = demo_accounts.get(role.strip().lower())
+    if not email:
+        raise HTTPException(status_code=400, detail="Unsupported demo role")
+    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
+    if not user:
+        raise HTTPException(status_code=503, detail="Demo workspace is not seeded. Restart the API with SEED_DEMO=true.")
+    return model_dict_user(user)
 
 
 @app.get("/health/ready")

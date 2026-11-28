@@ -4,12 +4,14 @@ import {
   FileCheck2, Filter, HeartHandshake, IndianRupee, Languages, Leaf, LayoutDashboard, Mic, Package,
   Plus, RefreshCw, Search, ShieldCheck, Sparkles, Target, TrendingUp, Users, WifiOff,
   Wallet, X, AlertTriangle, CalendarDays, Boxes, CircleHelp, Volume2, ClipboardCheck,
-  WandSparkles, Siren, ChartNoAxesCombined, ShoppingBag, Activity, FileText, LockKeyhole
+  WandSparkles, Siren, ChartNoAxesCombined, ShoppingBag, Activity, FileText
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
 import { api, clearToken, getToken, money, rupees, setToken } from "./lib/api.js";
 import { queueMutation, flushOfflineQueue, queuedCount, rejectedMutations, removeQueuedMutation } from "./lib/offline.js";
+
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
 const DEMO_ACCOUNTS = {
   leader: { email: "leader@sangath.demo", password: "Leader@Sangath2026!" },
@@ -36,15 +38,16 @@ function formatDate(value) { if (!value) return "Not set"; return new Date(value
 function initials(name = "Member") { return name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase(); }
 
 export default function App() {
-  const [token, setTokenState] = useState(getToken());
+  const [token, setTokenState] = useState(DEMO_MODE ? null : getToken());
   const [user, setUser] = useState(null);
   const [active, setActive] = useState("overview");
   const [language, setLanguage] = useState("en");
   const [toast, setToast] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [loginLoading, setLoginLoading] = useState(false);
-  const [checking, setChecking] = useState(Boolean(getToken()));
+  const [checking, setChecking] = useState(true);
   const [memberMode, setMemberMode] = useState(false);
+  const [bootError, setBootError] = useState("");
 
   const notify = useCallback((message, tone = "success") => {
     setToast({ message, tone });
@@ -65,16 +68,64 @@ export default function App() {
 
   const logout = () => { clearToken(); setTokenState(null); setUser(null); setMemberMode(false); setActive("overview"); };
 
+  const loadDemoRole = async (role, showMessage = false) => {
+    const allowedRoles = ["leader", "member", "treasurer", "inspector"];
+    const nextRole = allowedRoles.includes(role) ? role : "leader";
+    localStorage.setItem("sangath_demo_role", nextRole);
+    try {
+      const actor = await api(`/demo/session?role=${encodeURIComponent(nextRole)}`, { demoRole: nextRole });
+      setUser(actor);
+      setLanguage(actor.preferred_language || "en");
+      setMemberMode(actor.role === "member");
+      setActive(actor.role === "member" ? "member" : "overview");
+      setBootError("");
+      if (showMessage) notify(actor.role === "member" ? "Member experience opened." : "Group workspace opened.", "info");
+    } catch (error) {
+      setBootError(error.message || "Could not open the demo workspace.");
+      setUser(null);
+    }
+  };
+
   useEffect(() => {
-    if (!token) { setChecking(false); return; }
-    api("/auth/me").then(data => { setUser(data); setLanguage(data.preferred_language || "en"); setMemberMode(data.role === "member"); setActive(data.role === "member" ? "member" : "overview"); })
-      .catch(() => { clearToken(); setTokenState(null); setUser(null); }).finally(() => setChecking(false));
+    let cancelled = false;
+    const initialise = async () => {
+      setChecking(true);
+      if (DEMO_MODE) {
+        // No login or OTP screen in the local demo. The backend only accepts
+        // this seeded role header while DEMO_MODE=true; production forbids it.
+        clearToken();
+        const savedRole = localStorage.getItem("sangath_demo_role") || "leader";
+        localStorage.setItem("sangath_demo_role", savedRole);
+        try {
+          const actor = await api(`/demo/session?role=${encodeURIComponent(savedRole)}`, { demoRole: savedRole });
+          if (cancelled) return;
+          setUser(actor);
+          setLanguage(actor.preferred_language || "en");
+          setMemberMode(actor.role === "member");
+          setActive(actor.role === "member" ? "member" : "overview");
+          setBootError("");
+        } catch (error) {
+          if (!cancelled) setBootError(error.message || "Could not open the demo workspace.");
+        } finally { if (!cancelled) setChecking(false); }
+        return;
+      }
+      if (!token) { if (!cancelled) setChecking(false); return; }
+      api("/auth/me").then(data => {
+        if (cancelled) return;
+        setUser(data); setLanguage(data.preferred_language || "en");
+        setMemberMode(data.role === "member"); setActive(data.role === "member" ? "member" : "overview");
+      }).catch(() => {
+        clearToken(); setTokenState(null); setUser(null);
+      }).finally(() => { if (!cancelled) setChecking(false); });
+    };
+    initialise();
+    return () => { cancelled = true; };
   }, [token]);
 
   useEffect(() => {
     const onOnline = async () => {
       setOnline(true);
-      if (getToken()) {
+      if (getToken() || DEMO_MODE) {
         try {
           const result = await flushOfflineQueue();
           if (result.sent) notify(`${result.sent} offline update(s) synchronised.`, "success");
@@ -89,25 +140,23 @@ export default function App() {
   }, [notify]);
 
   const switchMemberMode = async () => {
-    if (!user?.demo_mode) {
-      notify("For a live workspace, sign out and sign in with the member's own account. Demo account switching is disabled outside the local demo.", "info");
+    if (DEMO_MODE && user?.demo_mode) {
+      await loadDemoRole(user.role === "member" ? "leader" : "member", true);
       return;
     }
-    if (user.role === "member") {
-      await login(DEMO_ACCOUNTS.leader.email, DEMO_ACCOUNTS.leader.password);
-    } else {
-      await login(DEMO_ACCOUNTS.member.email, DEMO_ACCOUNTS.member.password);
-    }
+    notify("For a live workspace, open the member's own authenticated account.", "info");
   };
 
-  if (checking) return <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>Loading Sangath securely…</span></div>;
-  if (!token || !user) return <LoginScreen onLogin={login} loading={loginLoading} notify={notify}/>;
-  if (memberMode || user.role === "member") return <MemberPortal user={user} language={language} setLanguage={setLanguage} onLogout={logout} onLeaderMode={switchMemberMode} notify={notify} online={online}/>;
+  if (checking) return <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>{DEMO_MODE ? "Opening the Sangath demo workspace…" : "Loading Sangath securely…"}</span></div>;
+  if (DEMO_MODE && !user) return <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Workspace unavailable</strong><span>{bootError || "Start the Sangath API and refresh this page."}</span><button className="btn btn-primary" onClick={()=>loadDemoRole("leader")}>Retry</button></div>;
+  if (!DEMO_MODE && (!token || !user)) return <LoginScreen onLogin={login} loading={loginLoading} notify={notify}/>;
+  if (memberMode || user?.role === "member") return <MemberPortal user={user} language={language} setLanguage={setLanguage} onLeaderMode={switchMemberMode} notify={notify} online={online}/>;
 
   return <div className="app-shell">
-    <Sidebar active={active} onNavigate={setActive} user={user} onLogout={logout} onMemberMode={switchMemberMode}/>
+    <Sidebar active={active} onNavigate={setActive} user={user} onMemberMode={switchMemberMode}/>
     <main className="main-shell">
       <Topbar user={user} language={language} setLanguage={setLanguage} online={online}/>
+      {DEMO_MODE && <div className="demo-mode-banner"><Sparkles size={14}/><span>Preview workspace</span><strong>Demo data only</strong><span className="demo-banner-separator">•</span><span>Choose “Preview member experience” to view the member app</span></div>}
       <div className="page-content">
         {active === "overview" && <Dashboard onNavigate={setActive} notify={notify} user={user}/>}
         {active === "orders" && <OrdersPage notify={notify}/>}
@@ -373,7 +422,7 @@ function SettingsPage({ notify }) {
   return <><PageHeading eyebrow="WORKSPACE CONFIGURATION" title="Settings & data" description="Manage access, integrations and the provenance of every dataset."/><div className="settings-grid"><section className="panel"><div className="panel-head"><div><h2>Data integrations</h2><p>Connect providers only after receiving approved credentials.</p></div><ShieldCheck size={19} className="muted-icon"/></div><div className="integration-row"><div className="integration-icon">BH</div><div><strong>BHASHINI language services</strong><p>Optional text translation. Speech input and playback use supported browser APIs until provider ASR and TTS pipelines are configured.</p><small>Configure BHASHINI_INFERENCE_KEY in backend .env</small></div><Badge tone="warning">Optional</Badge></div><div className="integration-row"><div className="integration-icon integration-blue">OG</div><div><strong>Open Government Data Platform</strong><p>The OGD catalogue lists a village-wise SHG and member count dataset, but the reviewed public metadata does not expose a confirmed download URL or resource ID.</p><small>Configure DATA_GOV_API_KEY and the verified resource identifier.</small></div><Badge tone="warning">Needs access</Badge></div><div className="integration-row"><div className="integration-icon integration-gold">DB</div><div><strong>PostgreSQL + LangGraph checkpoints</strong><p>Durable workflow state for production deployments.</p><small>Configure DATABASE_URL and LANGGRAPH_CHECKPOINT_URL.</small></div><Badge tone="blue">Production</Badge></div></section><section className="panel"><div className="panel-head"><div><h2>Trust and access controls</h2><p>Controls built into the operational workflows</p></div></div><div className="setting-line"><ShieldCheck size={18}/><div><strong>Role based access</strong><p>Members see their own tasks and earnings. Leaders manage group workflows.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><Wallet size={18}/><div><strong>Group approved payouts</strong><p>Settlement quorum is required before payment reconciliation.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><FileCheck2 size={18}/><div><strong>Immutable financial entries</strong><p>Corrections use adjustments and reversals, not edits to past credits.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><WifiOff size={18}/><div><strong>Offline progress sync</strong><p>Idempotent task updates can be queued and replayed after reconnection.</p></div><Badge tone="green">Enabled</Badge></div></section></div></>;
 }
 
-function MemberPortal({ user, language, setLanguage, onLogout, onLeaderMode, notify, online }) {
+function MemberPortal({ user, language, setLanguage, onLeaderMode, notify, online }) {
   const [tasks,setTasks]=useState([]);const [earnings,setEarnings]=useState(null);const [selected,setSelected]=useState(null);const [qty,setQty]=useState(1);const [note,setNote]=useState("");const [showProgress,setShowProgress]=useState(false);const [pendingSync,setPendingSync]=useState(0);const [rejectedSync,setRejectedSync]=useState([]);
   const refresh=()=>Promise.all([api("/tasks/mine"),api("/earnings"),queuedCount(),rejectedMutations()]).then(([t,e,q,r])=>{setTasks(t);setEarnings(e);setPendingSync(q);setRejectedSync(r);}).catch(e=>notify(e.message,"error"));
   useEffect(() => { refresh(); }, [online]);
@@ -412,7 +461,7 @@ function MemberPortal({ user, language, setLanguage, onLogout, onLeaderMode, not
     recognition.start();
   };
   const speak=()=>{const text=`Your total approved earnings are ${Math.round((earnings?.total_earned_paise||0)/100)} rupees. Pending payout is ${Math.round((earnings?.pending_paise||0)/100)} rupees.`;if("speechSynthesis" in window){const utterance=new SpeechSynthesisUtterance(text);utterance.lang=language==="hi"?"hi-IN":language==="kn"?"kn-IN":"en-IN";window.speechSynthesis.speak(utterance);}else notify("Audio playback is not available in this browser.","info");};
-  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><HeartHandshake size={20}/></div><strong>Sangath</strong></div><div className="member-top-actions"><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="avatar">{initials(user.full_name)}</button>{user.demo_mode && <button className="text-link" onClick={onLeaderMode}>Leader view</button>}<button className="icon-button" onClick={onLogout}><X size={18}/></button></div></header>
+  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><HeartHandshake size={20}/></div><strong>Sangath</strong></div><div className="member-top-actions"><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="avatar">{initials(user.full_name)}</button>{user.demo_mode && <button className="text-link" onClick={onLeaderMode}>Leader view</button>}</div></header>
     <div className="member-body"><div className="eyebrow">YOUR WORKSPACE · {online?"CONNECTED":"OFFLINE"}</div><h1>Namaste, {user.full_name.split(" ")[0]} Ji!</h1><p className="member-subtitle">Here is your work for today.</p>
       {pendingSync>0&&<div className="notice notice-purple"><RefreshCw size={17}/><div><strong>{pendingSync} update(s) saved on this phone</strong><p>They will synchronise automatically when the connection returns.</p></div></div>}
       {rejectedSync.length>0&&<div className="notice notice-amber"><AlertTriangle size={17}/><div><strong>{rejectedSync.length} offline update(s) need review</strong><p>They were not added to the official work record. Speak with your group leader and confirm the correct quantity before clearing each local record.</p><div className="rejected-sync-list">{rejectedSync.map(row=><div key={row.mutation_id}><span>{row.rejection_reason || "Needs review"}</span><Button size="sm" variant="secondary" onClick={()=>clearReviewedMutation(row.id)}>Clear after review</Button></div>)}</div></div></div>}

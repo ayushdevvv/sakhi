@@ -8,11 +8,11 @@ React JSX PWA
   ├─ Member portal
   ├─ Buyer / order workflows
   ├─ IndexedDB offline queue (task progress only)
-  └─ API client (JWT bearer token)
+  └─ API client (JWT in secured deployments; fixed demo-role header in local preview only)
           │ HTTPS in production
           ▼
 FastAPI + Uvicorn
-  ├─ Authentication and role checks
+  ├─ Authentication and role checks (JWT in secured deployments; dev-only seeded demo actor in local preview)
   ├─ Group/tenant boundary checks
   ├─ Order and quotation services
   ├─ Production and inventory services

@@ -54,3 +54,8 @@
 ## Incident response
 
 If credentials, member data or financial records may be exposed: disable the affected account/key, preserve logs, notify the project security lead, identify the group and records affected, follow the agreed incident plan and applicable legal notice duties, rotate credentials and document corrective actions. Do not silently edit or erase financial history; append corrective records.
+
+
+## Local no-login preview mode
+
+For the hackathon/local product review, `VITE_DEMO_MODE=true` opens the frontend directly without a login or OTP screen. The backend resolves only fixed seeded demo identities through `X-Sangath-Demo-Role`, and only when `ENVIRONMENT=development` and `DEMO_MODE=true`. This is not authentication and grants the selected demo role to anyone who can reach that local development API. Do not expose the mode on a LAN, public URL, staging environment or production deployment. Production startup rejects `DEMO_MODE=true`; secured deployments must set `VITE_DEMO_MODE=false`, `DEMO_MODE=false` and `SEED_DEMO=false`, then use the normal JWT authentication flow.
