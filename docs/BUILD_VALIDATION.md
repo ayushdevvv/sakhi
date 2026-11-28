@@ -1,0 +1,28 @@
+# Build Validation Record
+
+This record distinguishes checks actually completed in the build environment from checks that still require a network-enabled team environment or a real pilot.
+
+## Completed in the build environment
+
+- Python `compileall` across backend application modules, backend tests and scripts.
+- Backend test suite: 12 passed, 2 skipped in the isolated build container. Deterministic business-service tests cover costing in integer paise, shared capacity constraints, leader-verified skill eligibility and other business invariants. Public-data tests reconcile the State/UT dataset.
+- Public data integrity tests for the 34 State/UT SHE-LEAPS records and their 1,122,871 aggregate total.
+- CSV and JSON public dataset reconciliation. The CSV includes 34 State/UT rows plus a total row; the JSON API payload contains 34 State/UT rows and a separately calculated total.
+- Alembic migration smoke test against a fresh SQLite database.
+- FastAPI health, readiness, demo login, authenticated dashboard and public-data endpoint smoke checks passed using test-only stubs for `pwdlib` and LangGraph because those packages were unavailable in the isolated build container. The check exercised 51 registered routes and verified the State/UT endpoint response.
+- All frontend `.js` and `.jsx` files passed TypeScript parser syntax checks. This is a syntax check only, not a Vite production bundle.
+- SQLite date normalization was corrected after the route smoke test exposed a naive/aware datetime subtraction issue.
+
+## Not completed here
+
+- Full install of `backend/requirements.txt` and a full LangGraph integration test. The build container did not have `pwdlib` or `langgraph` installed and package registry access was unavailable; two tests remain skipped until these dependencies are installed.
+- `npm install` and `vite build`. The build container could not resolve the npm registry. Run the provided setup script on a network-enabled machine and then execute `npm run build`; the TypeScript JSX parser check does not replace this.
+- Production deployment validation against PostgreSQL, durable LangGraph Postgres checkpoints, object storage, TLS, reverse proxy, email provider and backups.
+- BHASHINI server-side voice pipeline validation. Provider keys and pipeline IDs are not bundled.
+- data.gov.in village-level API validation. The OGD catalogue reviewed did not expose a verified resource ID/download URL. The connector remains disabled until the team confirms it.
+- Official LokOS, SHE-LEAPS, eSaras, GeM, ONDC and payment integrations. No credentials or authorised integration contracts were provided.
+- Field validation with SHG leaders and members. The seeded group and all operating records are synthetic demo data.
+
+## Release position
+
+The ZIP is a production-oriented beta foundation with security and operational guardrails. It is **not a production-certified deployment** and must not be used for real payroll, banking or sensitive member data until the release checklist, security review, integration approvals and field pilot are completed.

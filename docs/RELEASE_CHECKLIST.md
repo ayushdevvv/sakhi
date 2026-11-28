@@ -1,0 +1,34 @@
+# Release Checklist
+
+## Before a field pilot
+
+- [ ] Install all backend and frontend requirements on a clean machine.
+- [ ] Run `compileall`, `pytest`, `ruff` and `npm run build`.
+- [ ] Run the API with Uvicorn and validate all main workflows through the UI.
+- [ ] Test PostgreSQL migration and concurrency, not only SQLite.
+- [ ] Validate tenant and role isolation, especially member-only earnings.
+- [ ] Test duplicate sync mutation IDs and concurrent task progress.
+- [ ] Test multiple QC batches, rejection/rework and overlapping submissions.
+- [ ] Test settlement quorum with distinct approvers and repeated requests.
+- [ ] Confirm upload path, extension/signature, size limits, private access and persistent storage.
+- [ ] Configure and test backups and restore.
+- [ ] Review JWT storage, CSP, rate limiting and security headers.
+- [ ] Obtain field consent and privacy notice approval.
+- [ ] Verify all public source values and OGD metadata.
+- [ ] Run accessibility and local-language testing with SHG members.
+- [ ] Confirm no invented/illustrative data is shown as actual group performance.
+
+## Before production go-live
+
+- [ ] `ENVIRONMENT=production`
+- [ ] `SEED_DEMO=false`
+- [ ] `DEMO_MODE=false`
+- [ ] Unique secret and restricted credentials
+- [ ] PostgreSQL and durable LangGraph checkpoints
+- [ ] API docs disabled or protected
+- [ ] Strict CORS and HTTPS
+- [ ] Persistent object/file storage
+- [ ] SMTP invitations tested
+- [ ] Logging, alerting and incident ownership in place
+- [ ] Security and legal review completed
+- [ ] User support and dispute resolution process documented

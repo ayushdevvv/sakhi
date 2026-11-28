@@ -1,0 +1,17 @@
+{
+  "name": "Sangath SHG Workspace",
+  "short_name": "Sangath",
+  "description": "Work, trust and transparent earnings for women's collective enterprises.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7f5",
+  "theme_color": "#123d33",
+  "icons": [
+    {
+      "src": "/icons/sangath.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

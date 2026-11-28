@@ -1,0 +1,148 @@
+{
+  "data_class": "public_aggregate_context",
+  "dataset": "State and Union Territory wise SHG enterprises registered on SHE-LEAPS",
+  "value_field": "number_of_shg_enterprises",
+  "reference_date": "2026-08-04",
+  "total": 1122871,
+  "source": "Ministry of Rural Development / Press Information Bureau, Operationalisation of SHE-LEAPS, 04 Aug 2026, Release ID 2294306",
+  "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2294306&lang=2&reg=48",
+  "caveat": "These are counts of SHG enterprises registered on SHE-LEAPS as presented in the Ministry annexure. They are not member counts, not necessarily currently active enterprises, not an SHG order-readiness score, and not Sangath customers.",
+  "records": [
+    {
+      "state_or_ut": "Andaman and Nicobar Islands",
+      "number_of_shg_enterprises": 115
+    },
+    {
+      "state_or_ut": "Andhra Pradesh",
+      "number_of_shg_enterprises": 156851
+    },
+    {
+      "state_or_ut": "Arunachal Pradesh",
+      "number_of_shg_enterprises": 522
+    },
+    {
+      "state_or_ut": "Assam",
+      "number_of_shg_enterprises": 119715
+    },
+    {
+      "state_or_ut": "Bihar",
+      "number_of_shg_enterprises": 3908
+    },
+    {
+      "state_or_ut": "Chhattisgarh",
+      "number_of_shg_enterprises": 4018
+    },
+    {
+      "state_or_ut": "Dadra and Nagar Haveli and Daman and Diu",
+      "number_of_shg_enterprises": 136
+    },
+    {
+      "state_or_ut": "Goa",
+      "number_of_shg_enterprises": 246
+    },
+    {
+      "state_or_ut": "Gujarat",
+      "number_of_shg_enterprises": 14866
+    },
+    {
+      "state_or_ut": "Haryana",
+      "number_of_shg_enterprises": 174
+    },
+    {
+      "state_or_ut": "Himachal Pradesh",
+      "number_of_shg_enterprises": 15586
+    },
+    {
+      "state_or_ut": "Jammu and Kashmir",
+      "number_of_shg_enterprises": 21038
+    },
+    {
+      "state_or_ut": "Jharkhand",
+      "number_of_shg_enterprises": 161212
+    },
+    {
+      "state_or_ut": "Karnataka",
+      "number_of_shg_enterprises": 57731
+    },
+    {
+      "state_or_ut": "Kerala",
+      "number_of_shg_enterprises": 38
+    },
+    {
+      "state_or_ut": "Ladakh",
+      "number_of_shg_enterprises": 11
+    },
+    {
+      "state_or_ut": "Lakshadweep",
+      "number_of_shg_enterprises": 0
+    },
+    {
+      "state_or_ut": "Madhya Pradesh",
+      "number_of_shg_enterprises": 44540
+    },
+    {
+      "state_or_ut": "Maharashtra",
+      "number_of_shg_enterprises": 368795
+    },
+    {
+      "state_or_ut": "Manipur",
+      "number_of_shg_enterprises": 372
+    },
+    {
+      "state_or_ut": "Meghalaya",
+      "number_of_shg_enterprises": 8412
+    },
+    {
+      "state_or_ut": "Mizoram",
+      "number_of_shg_enterprises": 1243
+    },
+    {
+      "state_or_ut": "Nagaland",
+      "number_of_shg_enterprises": 1871
+    },
+    {
+      "state_or_ut": "Odisha",
+      "number_of_shg_enterprises": 8425
+    },
+    {
+      "state_or_ut": "Puducherry",
+      "number_of_shg_enterprises": 346
+    },
+    {
+      "state_or_ut": "Punjab",
+      "number_of_shg_enterprises": 384
+    },
+    {
+      "state_or_ut": "Rajasthan",
+      "number_of_shg_enterprises": 5473
+    },
+    {
+      "state_or_ut": "Sikkim",
+      "number_of_shg_enterprises": 684
+    },
+    {
+      "state_or_ut": "Tamil Nadu",
+      "number_of_shg_enterprises": 36060
+    },
+    {
+      "state_or_ut": "Telangana",
+      "number_of_shg_enterprises": 54632
+    },
+    {
+      "state_or_ut": "Tripura",
+      "number_of_shg_enterprises": 19235
+    },
+    {
+      "state_or_ut": "Uttar Pradesh",
+      "number_of_shg_enterprises": 7815
+    },
+    {
+      "state_or_ut": "Uttarakhand",
+      "number_of_shg_enterprises": 410
+    },
+    {
+      "state_or_ut": "West Bengal",
+      "number_of_shg_enterprises": 8007
+    }
+  ]
+}

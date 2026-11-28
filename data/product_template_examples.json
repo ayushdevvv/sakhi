@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Reusable cotton bag",
+    "category": "textile",
+    "unit": "bags",
+    "operations": [
+      {"name": "cutting", "skill": "cutting", "rate_paise": 1000, "minutes_per_unit": 2.5},
+      {"name": "stitching", "skill": "stitching", "rate_paise": 2500, "minutes_per_unit": 6.0},
+      {"name": "finishing", "skill": "finishing", "rate_paise": 1000, "minutes_per_unit": 2.0},
+      {"name": "packing", "skill": "packing", "rate_paise": 500, "minutes_per_unit": 1.0}
+    ],
+    "materials": [{"name": "Cotton fabric", "quantity_per_unit": 0.35, "unit": "metre"}],
+    "qc_checks": [{"name": "Dimensions", "stage": "cutting"}, {"name": "Seam strength", "stage": "stitching"}, {"name": "Count and label", "stage": "packing"}],
+    "note": "Illustrative template only. Verify work times, piece rates, materials and quality limits with the participating SHG."
+  },
+  {
+    "name": "Packaged pickle",
+    "category": "food_processing",
+    "unit": "jars",
+    "operations": [
+      {"name": "ingredient_prep", "skill": "food_prep", "rate_paise": 800, "minutes_per_unit": 3.0},
+      {"name": "processing", "skill": "food_processing", "rate_paise": 1500, "minutes_per_unit": 4.0},
+      {"name": "filling_and_sealing", "skill": "packing", "rate_paise": 700, "minutes_per_unit": 2.0},
+      {"name": "labelling", "skill": "labelling", "rate_paise": 300, "minutes_per_unit": 1.0}
+    ],
+    "materials": [{"name": "Ingredients", "quantity_per_unit": 1, "unit": "batch_unit"}, {"name": "Jar and cap", "quantity_per_unit": 1, "unit": "set"}],
+    "qc_checks": [{"name": "Batch and hygiene checklist", "stage": "processing"}, {"name": "Seal integrity", "stage": "filling_and_sealing"}, {"name": "Label and date", "stage": "labelling"}],
+    "note": "Illustrative only. Food safety and FSSAI obligations must be determined and reviewed by qualified personnel for the actual product and business."
+  },
+  {
+    "name": "Handwoven basket",
+    "category": "handicraft",
+    "unit": "baskets",
+    "operations": [
+      {"name": "material_prep", "skill": "material_prep", "rate_paise": 900, "minutes_per_unit": 4.0},
+      {"name": "weaving", "skill": "weaving", "rate_paise": 3500, "minutes_per_unit": 12.0},
+      {"name": "finishing", "skill": "finishing", "rate_paise": 1100, "minutes_per_unit": 3.0},
+      {"name": "packing", "skill": "packing", "rate_paise": 500, "minutes_per_unit": 1.0}
+    ],
+    "materials": [{"name": "Weaving fibre", "quantity_per_unit": 1, "unit": "bundle"}],
+    "qc_checks": [{"name": "Weave consistency", "stage": "weaving"}, {"name": "Dimensions and finish", "stage": "finishing"}],
+    "note": "Illustrative only. Confirm natural variation tolerances and fair piece rates with members and buyers."
+  }
+]
