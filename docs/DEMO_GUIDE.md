@@ -19,6 +19,6 @@ Local workspaces are populated with synthetic operational records so the order, 
 
 ## Access boundary
 
-The direct-entry role resolver is enabled only when `ENVIRONMENT=development` and `DEMO_MODE=true`. It selects fixed local identities and is **not authentication**. Keep it on a private development machine. Do not expose it publicly or enter real personal or financial information.
+The direct-entry role resolver is enabled only when `ENVIRONMENT=development` and `DEMO_MODE=true`. It selects fixed local identities and is **not authentication**. For a public hackathon walkthrough, use only a dedicated synthetic-data backend and follow docs/VERCEL_DEPLOYMENT.md. Do not enter real personal or financial information.
 
-A production deployment must use the authenticated invitation and sign-in flow with `VITE_DEMO_MODE=false`, `DEMO_MODE=false`, `SEED_DEMO=false`, PostgreSQL, durable workflow checkpoints and the security controls in `docs/SECURITY.md` and `docs/DEPLOYMENT.md`.
+A production deployment must use the authenticated invitation and sign-in flow with `VITE_WORKSPACE_ENTRY_MODE=account`, `DEMO_MODE=false`, `SEED_DEMO=false`, PostgreSQL, durable workflow checkpoints and the security controls in `docs/SECURITY.md` and `docs/DEPLOYMENT.md`.

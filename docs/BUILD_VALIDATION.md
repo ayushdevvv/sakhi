@@ -10,6 +10,9 @@ This record separates checks completed in the isolated build environment from ch
 - TypeScript compiler JSX/parser validation for `App.jsx`, the landing page, account modal, role portals, navigation components, API client and offline queue.
 - PostCSS parse of the complete stylesheet.
 - Static visual review of the landing layout at desktop dimensions.
+- Frontend route parser checks for landing, sign-in, leader sections, member, buyer and federation paths.
+- `frontend/vercel.json` JSON and SPA rewrite validation.
+- TypeScript parser validation of all frontend JS/JSX source after the route correction.
 - Windows setup script and run commands reviewed for the no-Docker local workflow.
 
 ## Not completed in this build
@@ -25,4 +28,4 @@ This record separates checks completed in the isolated build environment from ch
 
 ## Release position
 
-The repository is a production-oriented beta foundation, not a production-certified service. Before using real member, buyer or financial information, install and test all dependencies, complete the frontend build, configure PostgreSQL and durable agent checkpoints, perform a security/privacy review, verify partner integrations and run a consent-based SHG field pilot. Do not use the local no-login access mode on a public deployment.
+The repository is a production-oriented beta foundation, not a production-certified service. Before using real member, buyer or financial information, install and test all dependencies, complete the frontend build, configure PostgreSQL and durable agent checkpoints, perform a security/privacy review, verify partner integrations and run a consent-based SHG field pilot. Do not use direct role entry with real SHG, buyer or financial data. Public hackathon previews must use only an isolated synthetic-data backend; secured production deployments must use authenticated accounts.

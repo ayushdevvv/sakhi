@@ -53,11 +53,13 @@ The local app opens on the Sangath landing page. Choose **Join as SHG Leader**, 
 
 Open: Web app <http://localhost:5173>, API <http://127.0.0.1:8000>, API docs <http://127.0.0.1:8000/docs>.
 
+The public root always opens the Sangath landing page. The four role buttons enter the corresponding seeded workspace when direct entry is enabled; otherwise they open the verified account-request form. Workspace URLs support refresh and direct linking. For Vercel, set the project Root Directory to `frontend` and follow [Vercel deployment and route verification](docs/VERCEL_DEPLOYMENT.md).
+
 ### Local direct-entry mode
 
-The default local frontend configuration uses `VITE_DEMO_MODE=true` to provide direct role entry against seeded local records. This is a development convenience, **not authentication**. Keep it on a private local machine only. Never expose no-login mode publicly or enter real member, buyer or financial data into seeded local workspaces.
+The default frontend configuration uses `VITE_WORKSPACE_ENTRY_MODE=direct` to provide direct role entry against seeded records. This is a development convenience, **not authentication**. A public hackathon preview must use a separate synthetic-data backend as described in `docs/VERCEL_DEPLOYMENT.md`. Never expose real member, buyer or financial data through direct role entry.
 
-For a public or production deployment, set `VITE_DEMO_MODE=false`, `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`; use PostgreSQL, durable LangGraph checkpoints and the authenticated invitation/sign-in flow. Production startup rejects no-login mode. See [Deployment](docs/DEPLOYMENT.md) and [Security](docs/SECURITY.md).
+For a public hackathon staging deployment with direct role entry, use a separate synthetic-data backend and follow [Vercel deployment and route verification](docs/VERCEL_DEPLOYMENT.md). This is not a secured production mode. For a real production deployment, set `VITE_WORKSPACE_ENTRY_MODE=account`, `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`; use PostgreSQL, durable LangGraph checkpoints and the authenticated invitation/sign-in flow. Production startup rejects no-login mode. See [Deployment](docs/DEPLOYMENT.md) and [Security](docs/SECURITY.md).
 
 ### Create account flow
 

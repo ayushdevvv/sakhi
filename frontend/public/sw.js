@@ -1,4 +1,4 @@
-const CACHE = "sangath-shell-v1";
+const CACHE = "sangath-shell-v2";
 const APP_SHELL = ["/", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_SHELL)));

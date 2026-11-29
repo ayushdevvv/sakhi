@@ -4,7 +4,7 @@ The FastAPI OpenAPI document is available at `/openapi.json` and `/docs` in deve
 
 Base path: `/api/v1`
 
-Authentication: secured deployments use `Authorization: Bearer <access_token>`. The default local preview is intentionally no-login: with `ENVIRONMENT=development` and `DEMO_MODE=true`, the frontend sends `X-Sangath-Demo-Role` (`leader`, `member`, `treasurer` or `inspector`) to resolve one fixed seeded identity. This is a local demo convenience, not an authentication mechanism; production startup rejects demo mode.
+Authentication: secured deployments use `Authorization: Bearer <access_token>`. The default local preview is intentionally no-login: with `ENVIRONMENT=development` and `DEMO_MODE=true`, the frontend in direct-entry mode sends `X-Sangath-Demo-Role` (`leader`, `member`, `treasurer` or `inspector`) to resolve one fixed seeded identity. This is a local demo convenience, not an authentication mechanism; production startup rejects demo mode.
 
 ## Identity and group
 

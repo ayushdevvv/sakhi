@@ -44,8 +44,8 @@ if (-not (Test-Path $FrontendEnv)) {
     Copy-Item (Join-Path $Root "frontend\.env.example") $FrontendEnv
 } else {
     $FrontendConfig = Get-Content $FrontendEnv -Raw
-    if ($FrontendConfig -notmatch '(?m)^VITE_DEMO_MODE=') {
-        Add-Content -Path $FrontendEnv -Value "`nVITE_DEMO_MODE=true" -Encoding UTF8
+    if ($FrontendConfig -notmatch '(?m)^VITE_WORKSPACE_ENTRY_MODE=') {
+        Add-Content -Path $FrontendEnv -Value "`nVITE_WORKSPACE_ENTRY_MODE=direct" -Encoding UTF8
         Write-Host "Enabled direct role entry for local development in frontend/.env." -ForegroundColor Green
     }
 }

@@ -18,8 +18,8 @@ if [[ ! -f backend/.env ]]; then
 fi
 if [[ ! -f frontend/.env ]]; then
   cp frontend/.env.example frontend/.env
-elif ! grep -q '^VITE_DEMO_MODE=' frontend/.env; then
-  printf '\nVITE_DEMO_MODE=true\n' >> frontend/.env
+elif ! grep -q '^VITE_WORKSPACE_ENTRY_MODE=' frontend/.env; then
+  printf '\nVITE_WORKSPACE_ENTRY_MODE=direct\n' >> frontend/.env
 fi
 (cd frontend && npm install --no-audit --no-fund)
 echo "Setup complete. Run scripts/run_all.sh."

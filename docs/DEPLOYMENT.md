@@ -98,7 +98,7 @@ Create `frontend/.env.production` with the API base URL:
 
 ```dotenv
 VITE_API_BASE=https://api.example.org/api/v1
-VITE_DEMO_MODE=false
+VITE_WORKSPACE_ENTRY_MODE=account
 VITE_SHOW_DEMO_ACCOUNTS=false
 ```
 

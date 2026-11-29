@@ -46,9 +46,9 @@ Use **Switch workspace** to return to the landing page and select another role.
 
 ## 5. Local access mode and security
 
-For a quick local walkthrough, the default frontend config sets `VITE_DEMO_MODE=true`. This provides direct role entry against seeded local records. It is a development convenience, not authentication. Keep `ENVIRONMENT=development`, `DEMO_MODE=true` and `SEED_DEMO=true` only on a private local machine. Never expose the local no-login mode to the public internet or enter real member, buyer or financial data into it.
+For a quick local walkthrough, the frontend uses `VITE_WORKSPACE_ENTRY_MODE=direct`. This provides direct role entry against seeded records. It is not authentication. A public hackathon preview may use a dedicated synthetic-data backend as described in `docs/VERCEL_DEPLOYMENT.md`; never connect it to real member, buyer or financial data.
 
-For a real deployment, set `VITE_DEMO_MODE=false`, `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, use PostgreSQL, set a unique secret, enable durable LangGraph checkpoints and use the authenticated invitation and sign-in flow. Production startup refuses the local no-login mode. See `docs/DEPLOYMENT.md` and `docs/SECURITY.md`.
+For a real deployment, set `VITE_WORKSPACE_ENTRY_MODE=account`, `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, use PostgreSQL, set a unique secret, enable durable LangGraph checkpoints and use the authenticated invitation and sign-in flow. Production startup refuses the local no-login mode. See `docs/DEPLOYMENT.md` and `docs/SECURITY.md`.
 
 ## 6. Data and integration boundaries
 

@@ -39,7 +39,7 @@ const roles = [
   },
 ];
 
-export default function LandingPage({ onJoin, loadingRole, error }) {
+export default function LandingPage({ onJoin, loadingRole, error, directEntry = true }) {
   return (
     <div className="public-landing">
       <header className="landing-nav">
@@ -100,7 +100,7 @@ export default function LandingPage({ onJoin, loadingRole, error }) {
             <div>
               <div className="landing-eyebrow">YOUR WORKSPACE STARTS HERE</div>
               <h2>Join Sangath as</h2>
-              <p>Choose the role that brings you here. You’ll go straight to your workspace.</p>
+              <p>{directEntry ? "Choose your role and enter the right workspace." : "Choose your role to request access to the right workspace."}</p>
             </div>
             <span className="landing-section-side-note">One platform.<br/>Many ways to grow.</span>
           </div>

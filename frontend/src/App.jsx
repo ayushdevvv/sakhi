@@ -13,8 +13,9 @@ import CreateAccountModal from "./components/CreateAccountModal.jsx";
 import { BuyerPortal, FederationPortal } from "./components/RolePortals.jsx";
 import { api, clearToken, getToken, money, rupees, setToken } from "./lib/api.js";
 import { queueMutation, flushOfflineQueue, queuedCount, rejectedMutations, removeQueuedMutation } from "./lib/offline.js";
+import { parseAppRoute, roleForUser, workspacePath } from "./lib/routes.js";
 
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+const DIRECT_ROLE_ENTRY = import.meta.env.VITE_WORKSPACE_ENTRY_MODE !== "account";
 
 function Button({ children, variant = "primary", size = "md", icon: Icon, onClick, disabled, type = "button" }) {
   return <button type={type} className={`btn btn-${variant} btn-${size}`} onClick={onClick} disabled={disabled}>{Icon && <Icon size={size === "sm" ? 14 : 16}/ >}{children}</button>;
@@ -34,7 +35,7 @@ function formatDate(value) { if (!value) return "Not set"; return new Date(value
 function initials(name = "Member") { return name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase(); }
 
 export default function App() {
-  const [token, setTokenState] = useState(DEMO_MODE ? null : getToken());
+  const [token, setTokenState] = useState(DIRECT_ROLE_ENTRY ? null : getToken());
   const [user, setUser] = useState(null);
   const [active, setActive] = useState("overview");
   const [language, setLanguage] = useState("en");
@@ -47,6 +48,7 @@ export default function App() {
   const [enteringRole, setEnteringRole] = useState(null);
   const [joinError, setJoinError] = useState("");
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
+  const [accountInitialRole, setAccountInitialRole] = useState("leader");
 
   const notify = useCallback((message, tone = "success") => {
     setToast({ message, tone });
@@ -65,6 +67,7 @@ export default function App() {
       setMemberMode(result.user.role === "member");
       setWorkspaceStarted(true);
       setActive(result.user.role === "member" ? "member" : "overview");
+      window.history.pushState({}, "", workspacePath(result.user.role));
     } catch (error) { notify(error.message, "error"); }
     finally { setLoginLoading(false); }
   };
@@ -72,8 +75,17 @@ export default function App() {
   const enterWorkspace = async role => {
     const allowedRoles = ["leader", "member", "buyer", "federation"];
     const nextRole = allowedRoles.includes(role) ? role : "leader";
-    setEnteringRole(nextRole);
     setJoinError("");
+
+    // When direct workspace entry is disabled, the role button opens the
+    // verified account-request flow instead of exposing an unauthenticated API.
+    if (!DIRECT_ROLE_ENTRY) {
+      setAccountInitialRole(nextRole);
+      setCreateAccountOpen(true);
+      return;
+    }
+
+    setEnteringRole(nextRole);
     try {
       const actor = await api(`/demo/session?role=${encodeURIComponent(nextRole)}`, { demoRole: nextRole });
       localStorage.setItem("sangath_workspace_role", nextRole);
@@ -82,14 +94,23 @@ export default function App() {
       setMemberMode(actor.role === "member");
       setActive(actor.role === "member" ? "member" : "overview");
       setWorkspaceStarted(true);
+      window.history.pushState({}, "", workspacePath(nextRole));
     } catch (error) {
       localStorage.removeItem("sangath_workspace_role");
+      window.history.replaceState({}, "", "/");
       setJoinError(error.message || "We could not open this workspace. Please try again.");
     } finally { setEnteringRole(null); }
   };
 
+  const navigateSection = section => {
+    setActive(section);
+    if (user) {
+      window.history.pushState({}, "", workspacePath(roleForUser(user), section));
+    }
+  };
+
   const switchWorkspace = () => {
-    if (!DEMO_MODE) {
+    if (!DIRECT_ROLE_ENTRY) {
       notify("Workspace access is managed by your organisation. Contact your coordinator to change roles.", "info");
       return;
     }
@@ -100,16 +121,21 @@ export default function App() {
     setWorkspaceStarted(false);
     setActive("overview");
     setJoinError("");
+    setCreateAccountOpen(false);
     localStorage.removeItem("sangath_workspace_role");
+    window.history.pushState({}, "", "/");
   };
 
   useEffect(() => {
     let cancelled = false;
     const initialise = async () => {
       setChecking(true);
-      if (DEMO_MODE) {
+      if (DIRECT_ROLE_ENTRY) {
         clearToken();
-        const savedRole = localStorage.getItem("sangath_workspace_role");
+        const route = parseAppRoute(window.location.pathname);
+        // The public root is always the landing page. A workspace is restored
+        // only when its explicit URL is opened or refreshed.
+        const savedRole = route.kind === "workspace" ? route.role : null;
         if (!savedRole) {
           if (!cancelled) setChecking(false);
           return;
@@ -120,12 +146,15 @@ export default function App() {
           setUser(actor);
           setLanguage(actor.preferred_language || "en");
           setMemberMode(actor.role === "member");
-          setActive(actor.role === "member" ? "member" : "overview");
+          setActive(actor.role === "member" ? "member" : (route.kind === "workspace" ? route.section : "overview"));
           setWorkspaceStarted(true);
-        } catch {
+          if (route.kind !== "workspace") window.history.replaceState({}, "", workspacePath(savedRole));
+        } catch (error) {
           localStorage.removeItem("sangath_workspace_role");
           setUser(null);
           setWorkspaceStarted(false);
+          setJoinError(error.message || "This workspace is not available yet. Please choose a role to continue.");
+          window.history.replaceState({}, "", "/");
         } finally {
           if (!cancelled) setChecking(false);
         }
@@ -140,8 +169,10 @@ export default function App() {
         setUser(data);
         setLanguage(data.preferred_language || "en");
         setMemberMode(data.role === "member");
-        setActive(data.role === "member" ? "member" : "overview");
+        const currentRoute = parseAppRoute(window.location.pathname);
+        setActive(data.role === "member" ? "member" : (currentRoute.kind === "workspace" ? currentRoute.section : "overview"));
         setWorkspaceStarted(true);
+        if (currentRoute.kind !== "workspace") window.history.replaceState({}, "", workspacePath(data.role));
       }).catch(() => {
         clearToken();
         setTokenState(null);
@@ -153,9 +184,32 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
+    const onPopState = () => {
+      const route = parseAppRoute(window.location.pathname);
+      if (route.kind === "workspace" && user) {
+        setActive(user.role === "member" ? "member" : route.section);
+      } else if (route.kind === "workspace" && !user && DIRECT_ROLE_ENTRY) {
+        void enterWorkspace(route.role);
+      } else if (route.kind === "not-found") {
+        window.history.replaceState({}, "", "/");
+      }
+      if (route.kind === "landing" && DIRECT_ROLE_ENTRY && user) {
+        clearToken();
+        setTokenState(null);
+        setUser(null);
+        setMemberMode(false);
+        setWorkspaceStarted(false);
+        localStorage.removeItem("sangath_workspace_role");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [user]);
+
+  useEffect(() => {
     const onOnline = async () => {
       setOnline(true);
-      if (getToken() || DEMO_MODE) {
+      if (getToken() || DIRECT_ROLE_ENTRY) {
         try {
           const result = await flushOfflineQueue();
           if (result.sent) notify(`${result.sent} offline update(s) synchronised.`, "success");
@@ -171,24 +225,30 @@ export default function App() {
   }, [notify]);
 
   const switchMemberMode = async () => {
-    if (DEMO_MODE && user) {
+    if (DIRECT_ROLE_ENTRY && user) {
       await enterWorkspace(user.role === "member" ? "leader" : "member");
       return;
     }
-    notify("Open the other workspace using its authorised account.", "info");
+    setAccountInitialRole(user?.role === "member" ? "leader" : "member");
+    setCreateAccountOpen(true);
   };
 
-  const createAccountButton = () => setCreateAccountOpen(true);
+  const createAccountButton = () => {
+    setAccountInitialRole(user?.role === "federation_admin" ? "federation" : (user?.role || "leader"));
+    setCreateAccountOpen(true);
+  };
   let content;
 
   if (checking) {
     content = <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>Loading your Sangath experience…</span></div>;
-  } else if (DEMO_MODE && !workspaceStarted) {
-    content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError}/>;
-  } else if (DEMO_MODE && !user) {
-    content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError || "Choose a workspace to continue."}/>;
-  } else if (!DEMO_MODE && (!token || !user)) {
-    content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify}/>;
+  } else if (!token || !user) {
+    const currentRoute = parseAppRoute(window.location.pathname);
+    const isInvitation = new URLSearchParams(window.location.search).has("invite");
+    if (currentRoute.kind === "signin" || isInvitation) {
+      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify}/>;
+    } else {
+      content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError} directEntry={DIRECT_ROLE_ENTRY}/>;
+    }
   } else if (user?.role === "buyer") {
     content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
   } else if (user?.role === "federation_admin") {
@@ -197,11 +257,11 @@ export default function App() {
     content = <MemberPortal user={user} language={language} setLanguage={setLanguage} onLeaderMode={switchMemberMode} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} online={online}/>;
   } else {
     content = <div className="app-shell">
-      <Sidebar active={active} onNavigate={setActive} user={user} onSwitchWorkspace={switchWorkspace}/>
+      <Sidebar active={active} onNavigate={navigateSection} user={user} onSwitchWorkspace={switchWorkspace}/>
       <main className="main-shell">
         <Topbar user={user} language={language} setLanguage={setLanguage} online={online} onCreateAccount={createAccountButton}/>
         <div className="page-content">
-          {active === "overview" && <Dashboard onNavigate={setActive} notify={notify} user={user}/>}
+          {active === "overview" && <Dashboard onNavigate={navigateSection} notify={notify} user={user}/>}
           {active === "orders" && <OrdersPage notify={notify}/>}
           {active === "members" && <MembersPage notify={notify}/>}
           {active === "allocation" && <AllocationPage notify={notify}/>}
@@ -220,7 +280,7 @@ export default function App() {
 
   return <>
     {content}
-    {createAccountOpen && <CreateAccountModal onClose={() => setCreateAccountOpen(false)} notify={notify} initialRole={user?.role === "federation_admin" ? "federation" : (user?.role || "leader")}/>}
+    {createAccountOpen && <CreateAccountModal onClose={() => setCreateAccountOpen(false)} notify={notify} initialRole={accountInitialRole}/>}
     {toast && <div className={`toast toast-${toast.tone}`} role="status"><span>{toast.tone === "error" ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}</span>{toast.message}<button onClick={() => setToast(null)} aria-label="Dismiss"><X size={14}/></button></div>}
   </>;
 }
