@@ -48,7 +48,7 @@ export async function flushOfflineQueue() {
   for (const [role, rows] of groups) {
     const response = await api("/sync/push", {
       method: "POST",
-      demoRole: role,
+      workspaceRole: role,
       body: JSON.stringify(rows.map(({ mutation_id, mutation_type, entity_id, payload, base_version }) => ({
         mutation_id, mutation_type, entity_id, payload, base_version,
       }))),

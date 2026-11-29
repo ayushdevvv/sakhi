@@ -50,3 +50,13 @@
 - Reworked service worker to v3 so navigation and asset fetch failures always return a valid response; no more rejected `FetchEvent` from an empty cache fallback.
 - Added `updateViaCache: none` service-worker update and no-cache response headers in `vercel.json`.
 - Added a Vercel troubleshooting guide with the exact FastAPI health and demo-session checks.
+
+
+## 2026-11-29 — Production public workspace entry
+
+- Added `PUBLIC_WORKSPACE_MODE` for a separate synthetic production tenant.
+- Added `/api/v1/workspace/session` and `X-Sangath-Workspace-Role`.
+- Unauthenticated public workspace access is limited to GET, HEAD and OPTIONS; all business writes require JWT authentication.
+- Added idempotent public preview seed identities with undisclosed random passwords.
+- Added Render start script to run Alembic migrations before Uvicorn.
+- Preserved the previous local development no-login mode and the old session/header aliases for backward compatibility.

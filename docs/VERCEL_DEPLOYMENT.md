@@ -26,35 +26,39 @@ The checked-in `frontend/.env.production` enables direct role entry by default f
 
 ## If selecting a role stays on the landing page
 
-The landing page is static and can load without FastAPI. Opening a role requires the backend endpoint `GET /api/v1/demo/session?role=leader` (or `member`, `buyer`, `federation`). If `VITE_API_BASE` is blank, points to localhost, or the backend is offline/CORS-blocked, the app cannot create the workspace identity. The updated frontend now keeps the requested workspace URL and shows a connection screen with the actual error instead of silently returning to the landing page.
+The landing page is static and can load without FastAPI. Opening a role requires the backend endpoint `GET /api/v1/workspace/session?role=leader` (or `member`, `buyer`, `federation`). If `VITE_API_BASE` is blank, points to localhost, or the backend is offline/CORS-blocked, the app cannot create the workspace identity. The updated frontend now keeps the requested workspace URL and shows a connection screen with the actual error instead of silently returning to the landing page.
 
 Check the backend directly in a browser:
 
 1. Open `https://YOUR-API-HOST/health`. It must return JSON with `status: ok`.
-2. Open `https://YOUR-API-HOST/api/v1/demo/session?role=leader`. In the shared synthetic preview it must return a leader identity, not a 404/503.
+2. Open `https://YOUR-API-HOST/api/v1/workspace/session?role=leader`. In the shared synthetic preview it must return a leader identity, not a 404/503.
 3. In Vercel → Project → Settings → Environment Variables, set `VITE_API_BASE` to `https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct` for Production.
 4. Redeploy the frontend after changing Vite variables. They are embedded at build time.
 5. In the backend environment, set `CORS_ORIGINS=https://sakhixsetu.vercel.app` and keep the preview database synthetic only.
 
-The service worker was updated to v3. It no longer rejects a navigation when the network and shell cache are both unavailable. After deploying, hard refresh once. If Chrome still reports the previous worker, open DevTools → Application → Service Workers → Unregister, then reload; the new worker will register automatically.
+The service worker was updated to v4. It no longer rejects a navigation when the network and shell cache are both unavailable. After deploying, hard refresh once. If Chrome still reports the previous worker, open DevTools → Application → Service Workers → Unregister, then reload; the new worker will register automatically.
 
 ## Backend settings for direct role entry
 
-The existing `/api/v1/demo/session` endpoint deliberately allows no-login role entry only when the API is running with the seeded development workspace enabled. For a public hackathon preview, use a **dedicated database containing synthetic records only** and configure:
+The public site remains unauthenticated, but role selection resolves into a **separate synthetic tenant** in the production backend. Do not set `ENVIRONMENT=development`, `DEMO_MODE=true` or `SEED_DEMO=true` on Render.
+
+Configure Render with:
 
 ```dotenv
-ENVIRONMENT=development
-DEMO_MODE=true
-SEED_DEMO=true
+ENVIRONMENT=production
+DEMO_MODE=false
+SEED_DEMO=false
+PUBLIC_WORKSPACE_MODE=true
+DATABASE_URL=postgresql+psycopg://...
+LANGGRAPH_CHECKPOINT_URL=postgresql://.../checkpoints?sslmode=require
 CORS_ORIGINS=https://sakhixsetu.vercel.app
 FRONTEND_URL=https://sakhixsetu.vercel.app
+SECRET_KEY=<unique-random-secret-at-least-32-characters>
 ```
 
-Add any Vercel preview domains that need access to `CORS_ORIGINS`. Restart the API after changing environment variables. Confirm `GET /health` reports the expected environment and demo/seed flags, then test `GET /api/v1/demo/session?role=leader` and each other role.
+The backend seeds a distinct sample organisation and group after the production schema is migrated. Public visitors can read only that sample tenant through role-specific workspace identities. Unauthenticated `POST`, `PATCH`, `PUT` and `DELETE` business operations are rejected. The account-request flow remains available. Real users must authenticate before accessing or changing real SHG records.
 
-**Security boundary:** this no-login staging mode is for synthetic hackathon records only. Visitors share the seeded preview database and may change its sample workflow state. Never connect it to real SHG identities, phone numbers, member earnings, bank data, buyer contracts or production records. Do not describe this setup as a secured production deployment.
-
-For an actual production deployment, use `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, PostgreSQL, secure invitations and authenticated accounts. The landing page remains public; selecting a role opens the account-request form instead of issuing an anonymous workspace identity.
+Run `alembic upgrade head` before the web service starts. Verify `/health` reports `public_workspace_mode: true` and `demo_mode: false`, then test `/api/v1/workspace/session?role=leader`, `member`, `buyer` and `federation`. See `docs/RENDER_PUBLIC_WORKSPACE.md` for the full backend checklist.
 
 ## Routes checked
 

@@ -85,4 +85,14 @@ Mandeep Singh · Ayush Dixit · Jitenshi Gautam · Palak Singh
 
 ## Direct workspace entry troubleshooting
 
-The public landing page does not need the backend. The four Join buttons require a reachable FastAPI backend. In Vercel Production, set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct`, then redeploy. Check `https://YOUR-API-HOST/health` and `https://YOUR-API-HOST/api/v1/demo/session?role=leader` first. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`. See `docs/VERCEL_DEPLOYMENT.md` for the exact checklist.
+The public landing page does not need the backend. The four Join buttons require a reachable FastAPI backend. In Vercel Production, set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct`, then redeploy. Check `https://YOUR-API-HOST/health` and `https://YOUR-API-HOST/api/v1/workspace/session?role=leader` first. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`. See `docs/VERCEL_DEPLOYMENT.md` for the exact checklist.
+
+
+## Production shared workspace preview
+
+For the public role buttons on Render, keep `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`, then set `PUBLIC_WORKSPACE_MODE=true`. Ensure `LANGGRAPH_CHECKPOINT_URL` is configured and `alembic upgrade head` runs before Uvicorn starts. This mode seeds a separate synthetic tenant and allows unauthenticated reads only. See `docs/RENDER_PUBLIC_WORKSPACE.md`.
+
+
+### Render production preview deployment
+
+For the separate read-only public workspace, set Render Root Directory to `backend`, Build Command to `pip install -r requirements.txt`, and Start Command to `bash start_render.sh`. Configure `PUBLIC_WORKSPACE_MODE=true` while keeping `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`. See `docs/RENDER_PUBLIC_WORKSPACE.md` for all required variables and verification URLs.

@@ -177,4 +177,12 @@ MIT for this starter repository unless a separate team or event policy requires 
 
 ## If a role workspace does not open
 
-The Vercel frontend cannot create a role workspace without a deployed FastAPI URL. Set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct` in Vercel Production, then redeploy. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`, and the synthetic preview backend must return a user from `/api/v1/demo/session?role=leader`. The app now shows a connection screen with a retry action instead of remaining on the landing page. See `docs/VERCEL_DEPLOYMENT.md`.
+The Vercel frontend cannot create a role workspace without a deployed FastAPI URL. Set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct` in Vercel Production, then redeploy. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`, and the synthetic preview backend must return a user from `/api/v1/workspace/session?role=leader`. The app now shows a connection screen with a retry action instead of remaining on the landing page. See `docs/VERCEL_DEPLOYMENT.md`.
+
+
+## Production public workspace preview
+
+For a read-only shared preview backed by synthetic data, see [`docs/RENDER_PUBLIC_WORKSPACE.md`](docs/RENDER_PUBLIC_WORKSPACE.md). Keep `DEMO_MODE=false` and `SEED_DEMO=false`; enable only `PUBLIC_WORKSPACE_MODE=true`.
+
+
+For Render deployment, set the service root directory to `backend`, use `pip install -r requirements.txt` as the build command and `bash start_render.sh` as the start command. The start script runs Alembic migrations before Uvicorn. See `docs/RENDER_PUBLIC_WORKSPACE.md`.

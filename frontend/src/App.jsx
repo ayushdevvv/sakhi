@@ -95,7 +95,7 @@ export default function App() {
     const nextPath = workspacePath(nextRole);
     if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
     try {
-      const actor = await api(`/demo/session?role=${encodeURIComponent(nextRole)}`, { demoRole: nextRole, timeoutMs: 12000 });
+      const actor = await api(`/workspace/session?role=${encodeURIComponent(nextRole)}`, { workspaceRole: nextRole, timeoutMs: 12000 });
       localStorage.setItem("sangath_workspace_role", nextRole);
       setUser(actor);
       setLanguage(actor.preferred_language || "en");
@@ -151,7 +151,7 @@ export default function App() {
           return;
         }
         try {
-          const actor = await api(`/demo/session?role=${encodeURIComponent(savedRole)}`, { demoRole: savedRole, timeoutMs: 12000 });
+          const actor = await api(`/workspace/session?role=${encodeURIComponent(savedRole)}`, { workspaceRole: savedRole, timeoutMs: 12000 });
           if (cancelled) return;
           setUser(actor);
           setLanguage(actor.preferred_language || "en");

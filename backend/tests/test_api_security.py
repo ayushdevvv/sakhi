@@ -81,3 +81,41 @@ def test_demo_role_header_switches_to_member_scope(client: TestClient):
     assert tasks.status_code == 200, tasks.text
     dashboard = client.get("/api/v1/dashboard", headers={"X-Sangath-Demo-Role": "member"})
     assert dashboard.status_code == 403
+
+
+def test_public_workspace_mode_is_read_only_and_uses_isolated_sample_tenant(client):
+    from app.core.config import settings
+    from app.main import seed_demo_data
+
+    previous = settings.public_workspace_mode
+    settings.public_workspace_mode = True
+    try:
+        with SessionLocal() as db:
+            seed_demo_data(db, public_preview=True)
+
+        session = client.get("/api/v1/workspace/session?role=leader")
+        assert session.status_code == 200, session.text
+        actor = session.json()
+        assert actor["role"] == "leader"
+        assert actor["public_preview"] is True
+        assert actor["read_only"] is True
+
+        headers = {"X-Sangath-Workspace-Role": "leader"}
+        dashboard = client.get("/api/v1/dashboard", headers=headers)
+        assert dashboard.status_code == 200, dashboard.text
+
+        member_session = client.get("/api/v1/workspace/session?role=member")
+        assert member_session.status_code == 200
+        member_headers = {"X-Sangath-Workspace-Role": "member"}
+        tasks = client.get("/api/v1/tasks/mine", headers=member_headers)
+        assert tasks.status_code == 200, tasks.text
+
+        # Shared public workspaces may read synthetic records but cannot mutate them.
+        members = client.get("/api/v1/members", headers=headers)
+        assert members.status_code == 200, members.text
+        member_id = members.json()[0]["id"]
+        blocked = client.patch(f"/api/v1/members/{member_id}", headers=headers, json={})
+        assert blocked.status_code == 401
+        assert "read-only" in blocked.json()["detail"].lower()
+    finally:
+        settings.public_workspace_mode = previous

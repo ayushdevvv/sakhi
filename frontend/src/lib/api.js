@@ -9,12 +9,12 @@ export async function api(path, options = {}) {
   if (!API_BASE) {
     throw new Error("VITE_API_BASE is not configured. Add your deployed FastAPI URL in Vercel Project Settings → Environment Variables and redeploy the frontend.");
   }
-  const { demoRole, timeoutMs = 0, ...requestOptions } = options;
+  const { workspaceRole, demoRole, timeoutMs = 0, ...requestOptions } = options;
   const headers = { "Content-Type": "application/json", ...(requestOptions.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   else if (import.meta.env.VITE_WORKSPACE_ENTRY_MODE !== "account") {
-    headers["X-Sangath-Demo-Role"] = demoRole || localStorage.getItem("sangath_workspace_role") || "leader";
+    headers["X-Sangath-Workspace-Role"] = workspaceRole || demoRole || localStorage.getItem("sangath_workspace_role") || "leader";
   }
   let response;
   let timeoutId;

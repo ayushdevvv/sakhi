@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,16 +11,43 @@ bearer = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
-    demo_role: str | None = Header(default=None, alias="X-Sangath-Demo-Role"),
+    workspace_role: str | None = Header(default=None, alias="X-Sangath-Workspace-Role"),
+    legacy_demo_role: str | None = Header(default=None, alias="X-Sangath-Demo-Role"),
 ) -> User:
     if not credentials:
-        # Local no-login workspace access is deliberately limited to development.
-        # Production startup rejects this mode, so it cannot become a public auth bypass.
         from app.core.config import settings
+        role = (workspace_role or legacy_demo_role or "leader").strip().lower()
+
+        # Production public entry is restricted to a separate synthetic tenant
+        # and safe read methods. All writes require a real authenticated account.
+        if settings.public_workspace_mode:
+            if request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="This shared workspace is read-only. Create an account to save changes.",
+                )
+            public_accounts = {
+                "leader": "leader@preview.sangath.invalid",
+                "treasurer": "treasurer@preview.sangath.invalid",
+                "member": "member@preview.sangath.invalid",
+                "inspector": "inspector@preview.sangath.invalid",
+                "buyer": "buyer@preview.sangath.invalid",
+                "federation": "federation@preview.sangath.invalid",
+            }
+            email = public_accounts.get(role)
+            if not email:
+                raise HTTPException(status_code=400, detail="Unsupported workspace role")
+            user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
+            if not user:
+                raise HTTPException(status_code=503, detail="Public workspace data is not initialised. Check PUBLIC_WORKSPACE_MODE and the database migration state.")
+            request.state.public_workspace = True
+            return user
+
+        # Local no-login workspace access remains available only in development.
         if settings.demo_mode and settings.environment.lower() == "development":
-            role = (demo_role or "leader").strip().lower()
             demo_accounts = {
                 "leader": "leader@sangath.demo",
                 "treasurer": "treasurer@sangath.demo",

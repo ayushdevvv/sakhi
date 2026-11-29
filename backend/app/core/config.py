@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     nrlm_resource_id: str | None = None
     demo_mode: bool = True
     seed_demo: bool = True
+    # Enables a synthetic, read-only public workspace in production. It never
+    # grants unauthenticated access to real tenant data or write operations.
+    public_workspace_mode: bool = False
     trusted_proxy_headers: bool = False
     session_cookie_secure: bool = True
     smtp_host: str | None = None

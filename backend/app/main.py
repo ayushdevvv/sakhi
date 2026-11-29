@@ -51,7 +51,7 @@ app.add_middleware(
     allow_origins=settings.cors_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Sangath-Demo-Role"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Sangath-Workspace-Role", "X-Sangath-Demo-Role"],
 )
 
 
@@ -109,20 +109,24 @@ def send_invitation_email(recipient: str, name: str, invite_url: str) -> None:
         server.send_message(message)
 
 
-def ensure_role_workspaces(db: Session, organization_id: str, group_id: str):
-    """Keep the four direct-entry workspaces available in a local installation."""
-    buyer = db.scalar(select(Buyer).where(Buyer.organization_id == organization_id, Buyer.name == "Aarohan Retail"))
+def ensure_role_workspaces(db: Session, organization_id: str, group_id: str, *, public_preview: bool = False):
+    """Ensure role identities exist inside the correct synthetic workspace."""
+    buyer_name = "Sangath Sample Buyer" if public_preview else "Aarohan Retail"
+    buyer_email = "buyer@preview.sangath.invalid" if public_preview else "buyer@aarohanretail.invalid"
+    federation_email = "federation@preview.sangath.invalid" if public_preview else "federation@udaan.invalid"
+    federation_name = "Sangath Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
+    buyer = db.scalar(select(Buyer).where(Buyer.organization_id == organization_id, Buyer.name == buyer_name))
     if not buyer:
-        buyer = Buyer(organization_id=organization_id, name="Aarohan Retail", contact_name="Purchasing Desk",
-                      email="buyer@aarohanretail.invalid", verified=False)
+        buyer = Buyer(organization_id=organization_id, name=buyer_name, contact_name="Purchasing Desk",
+                      email=buyer_email, verified=False)
         db.add(buyer)
         db.flush()
     else:
-        buyer.email = "buyer@aarohanretail.invalid"
+        buyer.email = buyer_email
 
     extra_accounts = [
-        ("buyer@aarohanretail.invalid", "Aarohan Retail", "buyer", "en"),
-        ("federation@udaan.invalid", "Udaan Federation Coordinator", "federation_admin", "hi"),
+        (buyer_email, buyer_name, "buyer", "en"),
+        (federation_email, federation_name, "federation_admin", "hi"),
     ]
     for email, name, role, language in extra_accounts:
         account = db.scalar(select(User).where(User.email == email))
@@ -132,23 +136,31 @@ def ensure_role_workspaces(db: Session, organization_id: str, group_id: str):
     db.commit()
 
 
-def seed_demo_data(db: Session):
-    existing = db.scalar(select(User).where(User.email == "leader@sangath.demo"))
+def seed_demo_data(db: Session, *, public_preview: bool = False):
+    """Seed synthetic workspace data. Public preview data uses its own tenant and identities."""
+    leader_email = "leader@preview.sangath.invalid" if public_preview else "leader@sangath.demo"
+    existing = db.scalar(select(User).where(User.email == leader_email))
     if existing:
-        ensure_role_workspaces(db, existing.organization_id, existing.group_id)
+        ensure_role_workspaces(db, existing.organization_id, existing.group_id, public_preview=public_preview)
         return
-    org = Organization(name="Udaan Federation", kind="federation", state="Uttar Pradesh", district="Barabanki")
+    org_name = "Sangath Public Preview Network" if public_preview else "Udaan Federation"
+    group_name = "Sangath Sample Collective" if public_preview else "Udaan Mahila Self Help Group"
+    village_name = "Sample Village" if public_preview else "Udaan Village"
+    org = Organization(name=org_name, kind="federation", state="Uttar Pradesh", district="Barabanki")
     db.add(org)
     db.flush()
-    group = SHGGroup(organization_id=org.id, name="Udaan Mahila Self Help Group", village="Udaan Village", block="Udaan Block", district="Barabanki", state="Uttar Pradesh", member_count=12, approval_quorum=2)
+    group = SHGGroup(organization_id=org.id, name=group_name, village=village_name, block="Sample Block" if public_preview else "Udaan Block", district="Barabanki", state="Uttar Pradesh", member_count=12, approval_quorum=2)
     db.add(group)
     db.flush()
     users: list[User] = []
+    identity_domain = "preview.sangath.invalid" if public_preview else "sangath.demo"
+    buyer_email = "buyer@preview.sangath.invalid" if public_preview else "buyer@aarohanretail.invalid"
+    federation_email = "federation@preview.sangath.invalid" if public_preview else "federation@udaan.invalid"
     demo_users = [
-        ("leader@sangath.demo", "Uma Singh", "leader", "hi", "Leader@Sangath2026!"),
-        ("treasurer@sangath.demo", "Group Treasurer", "treasurer", "hi", "Treasurer@2026!"),
-        ("member@sangath.demo", "Sunita Devi", "member", "hi", "Member@Sangath2026!"),
-        ("inspector@sangath.demo", "QC Inspector", "inspector", "hi", "Inspector@2026!"),
+        (leader_email, "Uma Singh", "leader", "hi", secrets.token_urlsafe(32) if public_preview else "Leader@Sangath2026!"),
+        (f"treasurer@{identity_domain}", "Group Treasurer", "treasurer", "hi", secrets.token_urlsafe(32) if public_preview else "Treasurer@2026!"),
+        (f"member@{identity_domain}", "Sunita Devi", "member", "hi", secrets.token_urlsafe(32) if public_preview else "Member@Sangath2026!"),
+        (f"inspector@{identity_domain}", "QC Inspector", "inspector", "hi", secrets.token_urlsafe(32) if public_preview else "Inspector@Sangath2026!"),
     ]
     for email, name, role, lang, password in demo_users:
         user = User(organization_id=org.id, group_id=group.id, email=email, full_name=name, role=role,
@@ -168,7 +180,7 @@ def seed_demo_data(db: Session):
         if name == users[2].full_name:
             user = users[2]
         else:
-            email = f"member{index+1}@sangath.demo"
+            email = f"member{index+1}@{identity_domain}"
             user = User(organization_id=org.id, group_id=group.id, email=email, full_name=name, role="member",
                         preferred_language=["hi", "kn", "en"][index % 3], password_hash=hash_password("Member@Sangath2026!"))
             db.add(user)
@@ -195,13 +207,15 @@ def seed_demo_data(db: Session):
                                      materials=[{"name": "Cotton base", "quantity_per_unit": 0.2, "unit": "metre"}],
                                      qc_checks=[{"name": "Pattern alignment", "stage": "embroidery"}, {"name": "Stitch finish", "stage": "finishing"}], instructions={})
     db.add_all([template, pouch_template])
-    buyer = Buyer(organization_id=org.id, name="Aarohan Retail", contact_name="Purchasing Desk", email="buyer@aarohanretail.invalid", verified=False)
+    buyer_name = "Sangath Sample Buyer" if public_preview else "Aarohan Retail"
+    federation_name = "Sangath Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
+    buyer = Buyer(organization_id=org.id, name=buyer_name, contact_name="Purchasing Desk", email=buyer_email, verified=False)
     db.add(buyer)
     db.flush()
-    db.add(User(organization_id=org.id, group_id=group.id, email="buyer@aarohanretail.invalid", full_name="Aarohan Retail", role="buyer", preferred_language="en", password_hash=hash_password(secrets.token_urlsafe(32))))
-    db.add(User(organization_id=org.id, group_id=group.id, email="federation@udaan.invalid", full_name="Udaan Federation Coordinator", role="federation_admin", preferred_language="hi", password_hash=hash_password(secrets.token_urlsafe(32))))
+    db.add(User(organization_id=org.id, group_id=group.id, email=buyer_email, full_name=buyer_name, role="buyer", preferred_language="en", password_hash=hash_password(secrets.token_urlsafe(32))))
+    db.add(User(organization_id=org.id, group_id=group.id, email=federation_email, full_name=federation_name, role="federation_admin", preferred_language="hi", password_hash=hash_password(secrets.token_urlsafe(32))))
     order = Order(organization_id=org.id, group_id=group.id, buyer_id=buyer.id, template_id=template.id,
-                  order_code="ORD-2401", product_name="Handmade cloth bags", category="textile", quantity=500, unit="bags",
+                  order_code="PREV-2401" if public_preview else "ORD-2401", product_name="Handmade cloth bags", category="textile", quantity=500, unit="bags",
                   deadline=datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc), status="in_production",
                   specifications={"material": "natural cotton", "print": "indigo", "dimensions": "buyer approved", "delivery_days": 10},
                   source="demo_seed", allocation_approved=True, created_by=users[0].id)
@@ -239,7 +253,7 @@ def seed_demo_data(db: Session):
                                description=f"Accepted {task.operation} work", source_ref=f"seed:{task.id}", created_by=users[0].id))
     # A second order is a draft to demonstrate the intake workflow.
     db.add(Order(organization_id=org.id, group_id=group.id, buyer_id=buyer.id, template_id=pouch_template.id,
-                 order_code="ORD-2402", product_name="Embroidered pouches", category="handicraft", quantity=180, unit="pieces",
+                 order_code="PREV-2402" if public_preview else "ORD-2402", product_name="Embroidered pouches", category="handicraft", quantity=180, unit="pieces",
                  deadline=datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc), status="quoted",
                  specifications={"pattern": "floral", "lining": "cotton"}, source="demo_seed", created_by=users[0].id))
     db.commit()
@@ -257,6 +271,11 @@ def startup():
         if not settings.langgraph_checkpoint_url:
             raise RuntimeError("Production requires LANGGRAPH_CHECKPOINT_URL for durable LangGraph state")
         # Production schema is managed exclusively through `alembic upgrade head`.
+        # Optional public workspace data is a separate synthetic tenant; it never
+        # enables DEMO_MODE or SEED_DEMO and is read-only without authentication.
+        if settings.public_workspace_mode:
+            with SessionLocal() as db:
+                seed_demo_data(db, public_preview=True)
         return
     Base.metadata.create_all(bind=engine)
     if settings.seed_demo:
@@ -266,16 +285,28 @@ def startup():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "sangath-api", "environment": settings.environment, "time": now_utc().isoformat(),
-            "demo_mode": settings.demo_mode, "seed_demo": settings.seed_demo}
+    return {"status": "ok", "service": "sangath-api", "environment": settings.environment,
+            "time": now_utc().isoformat(), "demo_mode": settings.demo_mode,
+            "seed_demo": settings.seed_demo, "public_workspace_mode": settings.public_workspace_mode}
 
 
-@app.get(settings.api_v1_prefix + "/demo/session")
+@app.get(settings.api_v1_prefix + "/workspace/session")
+@app.get(settings.api_v1_prefix + "/demo/session", include_in_schema=False)
 def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_db)):
-    """Return a seeded local workspace identity; disabled outside local development."""
-    if not (settings.demo_mode and settings.environment.lower() == "development"):
+    """Resolve a role inside the local demo tenant or isolated production public-preview tenant."""
+    public_preview = settings.public_workspace_mode
+    local_demo = settings.demo_mode and settings.environment.lower() == "development"
+    if not (public_preview or local_demo):
         raise HTTPException(status_code=404, detail="Direct workspace entry is disabled")
-    demo_accounts = {
+    public_accounts = {
+        "leader": "leader@preview.sangath.invalid",
+        "treasurer": "treasurer@preview.sangath.invalid",
+        "member": "member@preview.sangath.invalid",
+        "inspector": "inspector@preview.sangath.invalid",
+        "buyer": "buyer@preview.sangath.invalid",
+        "federation": "federation@preview.sangath.invalid",
+    }
+    local_accounts = {
         "leader": "leader@sangath.demo",
         "treasurer": "treasurer@sangath.demo",
         "member": "member@sangath.demo",
@@ -283,13 +314,22 @@ def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_
         "buyer": "buyer@aarohanretail.invalid",
         "federation": "federation@udaan.invalid",
     }
+    demo_accounts = public_accounts if public_preview else local_accounts
     email = demo_accounts.get(role.strip().lower())
     if not email:
         raise HTTPException(status_code=400, detail="Unsupported workspace role")
     user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
     if not user:
-        raise HTTPException(status_code=503, detail="Workspace data is not initialised. Restart the API with SEED_DEMO=true.")
-    return model_dict_user(user)
+        detail = (
+            "Public sample workspace data is not initialised. Confirm database migrations completed before startup."
+            if public_preview else
+            "Workspace data is not initialised. Restart the local API with SEED_DEMO=true."
+        )
+        raise HTTPException(status_code=503, detail=detail)
+    result = model_dict_user(user)
+    if public_preview:
+        result.update({"public_preview": True, "read_only": True, "workspace_label": "Sangath public workspace"})
+    return result
 
 
 @app.post(settings.api_v1_prefix + "/onboarding/requests", status_code=201)

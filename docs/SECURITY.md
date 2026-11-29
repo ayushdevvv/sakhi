@@ -56,6 +56,10 @@
 If credentials, member data or financial records may be exposed: disable the affected account/key, preserve logs, notify the project security lead, identify the group and records affected, follow the agreed incident plan and applicable legal notice duties, rotate credentials and document corrective actions. Do not silently edit or erase financial history; append corrective records.
 
 
-## Local no-login preview mode
+## Local and production public preview modes
 
-For the hackathon/local product review, `VITE_WORKSPACE_ENTRY_MODE=direct` opens the frontend directly without a login or OTP screen. The backend resolves only fixed seeded demo identities through `X-Sangath-Demo-Role`, and only when `ENVIRONMENT=development` and `DEMO_MODE=true`. This is not authentication and grants the selected demo role to anyone who can reach that local development API. It can be exposed only as a temporary hackathon preview against a dedicated synthetic-data database; every visitor can act as a seeded role and shared preview records can be changed. Never use real SHG data. Production startup rejects `DEMO_MODE=true`; secured deployments must set `VITE_WORKSPACE_ENTRY_MODE=account`, `DEMO_MODE=false` and `SEED_DEMO=false`, then use the normal JWT authentication flow.
+Local development may use `VITE_WORKSPACE_ENTRY_MODE=direct` with `ENVIRONMENT=development` and `DEMO_MODE=true` against synthetic records. This is not authentication.
+
+For a production public preview, use `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false` and `PUBLIC_WORKSPACE_MODE=true`. This creates a separate synthetic organisation and SHG group. Unauthenticated requests are mapped only to fixed public preview identities in that tenant and are limited to `GET`, `HEAD` and `OPTIONS`. State-changing operations require an authenticated JWT. Public visitors may inspect synthetic records but cannot update tasks, inventory, quality, member details or settlements. Account requests are collected separately.
+
+Never add real SHG identities, private contact details, actual order contracts, member earnings or bank references to the public preview tenant. Real operations require authenticated accounts and the regular tenant and approval controls.
