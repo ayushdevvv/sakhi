@@ -175,3 +175,78 @@
   .role-portal-header{height:auto;min-height:67px;padding:12px 15px;flex-wrap:wrap;gap:10px}.role-header-center{display:none}.role-header-actions{margin-left:auto;gap:6px}.role-create-account,.role-switch-workspace{height:34px;padding:0 11px;font-size:8px}.role-portal-content{padding:27px 15px 52px}.role-portal-welcome{align-items:flex-start}.role-portal-welcome h1{font-size:37px}.role-refresh-button{height:34px;padding:0 10px;font-size:8px}.role-summary-grid{gap:9px}.role-summary-tile{padding:13px;border-radius:14px}.role-summary-tile>strong{font-size:21px}.role-panel-heading{padding:17px 15px}.role-table th,.role-table td{padding:12px 12px}
 }
 @media(max-width:390px){.landing-nav-cta{font-size:0;gap:0;width:39px;padding:0}.landing-nav-cta svg{width:17px}.join-role-grid{grid-template-columns:1fr}.join-role-card{min-height:174px}.role-summary-grid{grid-template-columns:1fr 1fr}.role-header-actions{width:100%;margin:0}.role-create-account,.role-switch-workspace{flex:1}}
+
+/* Recoverable API connection state for direct workspace entry */
+.workspace-connection-page {
+  min-height: 100vh;
+  background: #f6f7f4;
+  color: #143e34;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: clamp(20px, 4vw, 56px);
+}
+.workspace-connection-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: #153f35;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+.workspace-connection-card {
+  width: min(100%, 610px);
+  align-self: center;
+  justify-self: center;
+  background: #fff;
+  border: 1px solid #e5e9e2;
+  border-radius: 28px;
+  padding: clamp(26px, 4vw, 48px);
+  box-shadow: 0 24px 70px rgba(28, 57, 45, .08);
+}
+.connection-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  background: #fff2e4;
+  color: #a56826;
+  margin-bottom: 22px;
+}
+.workspace-connection-card h1 {
+  max-width: 490px;
+  margin: 9px 0 12px;
+  color: #143e34;
+  font-size: clamp(30px, 4vw, 43px);
+  line-height: 1.08;
+  letter-spacing: -.055em;
+}
+.connection-lede {
+  margin: 0;
+  color: #687b72;
+  font-size: 15px;
+  line-height: 1.7;
+}
+.connection-diagnostic {
+  margin-top: 25px;
+  padding: 20px 21px;
+  background: #f7f8f5;
+  border: 1px solid #e8ece5;
+  border-radius: 18px;
+  color: #334b41;
+}
+.connection-diagnostic strong { font-size: 14px; }
+.connection-diagnostic p { margin: 9px 0 12px; color: #a35436; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.connection-diagnostic ul { margin: 0; padding-left: 18px; color: #64766d; font-size: 13px; line-height: 1.75; }
+.connection-actions { display: flex; align-items: center; gap: 17px; flex-wrap: wrap; margin-top: 23px; }
+.connection-actions .landing-primary-button { border: 0; cursor: pointer; }
+.connection-actions .landing-primary-button:disabled { opacity: .65; cursor: wait; }
+.connection-back-button { border: 0; background: transparent; color: #547067; font: inherit; font-weight: 700; cursor: pointer; padding: 12px 5px; }
+.connection-footnote { display: block; margin-top: 22px; color: #8a9891; font-size: 11px; line-height: 1.6; }
+@media (max-width: 640px) {
+  .workspace-connection-page { padding: 18px; }
+  .workspace-connection-card { border-radius: 22px; }
+  .connection-actions { align-items: stretch; flex-direction: column; }
+  .connection-actions .landing-primary-button { width: 100%; justify-content: center; }
+}

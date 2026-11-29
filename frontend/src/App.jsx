@@ -47,6 +47,7 @@ export default function App() {
   const [workspaceStarted, setWorkspaceStarted] = useState(false);
   const [enteringRole, setEnteringRole] = useState(null);
   const [joinError, setJoinError] = useState("");
+  const [workspaceError, setWorkspaceError] = useState(null);
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [accountInitialRole, setAccountInitialRole] = useState("leader");
 
@@ -86,19 +87,27 @@ export default function App() {
     }
 
     setEnteringRole(nextRole);
+    setWorkspaceError(null);
+    setJoinError("");
+    // Move to the requested workspace immediately. If the API is unavailable,
+    // show a recoverable connection screen at this URL instead of silently
+    // leaving the visitor on the landing page.
+    const nextPath = workspacePath(nextRole);
+    if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
     try {
-      const actor = await api(`/demo/session?role=${encodeURIComponent(nextRole)}`, { demoRole: nextRole });
+      const actor = await api(`/demo/session?role=${encodeURIComponent(nextRole)}`, { demoRole: nextRole, timeoutMs: 12000 });
       localStorage.setItem("sangath_workspace_role", nextRole);
       setUser(actor);
       setLanguage(actor.preferred_language || "en");
       setMemberMode(actor.role === "member");
       setActive(actor.role === "member" ? "member" : "overview");
       setWorkspaceStarted(true);
-      window.history.pushState({}, "", workspacePath(nextRole));
+      setWorkspaceError(null);
     } catch (error) {
       localStorage.removeItem("sangath_workspace_role");
-      window.history.replaceState({}, "", "/");
-      setJoinError(error.message || "We could not open this workspace. Please try again.");
+      setUser(null);
+      setWorkspaceStarted(false);
+      setWorkspaceError({ role: nextRole, message: error.message || "The workspace service could not be reached." });
     } finally { setEnteringRole(null); }
   };
 
@@ -121,6 +130,7 @@ export default function App() {
     setWorkspaceStarted(false);
     setActive("overview");
     setJoinError("");
+    setWorkspaceError(null);
     setCreateAccountOpen(false);
     localStorage.removeItem("sangath_workspace_role");
     window.history.pushState({}, "", "/");
@@ -141,7 +151,7 @@ export default function App() {
           return;
         }
         try {
-          const actor = await api(`/demo/session?role=${encodeURIComponent(savedRole)}`, { demoRole: savedRole });
+          const actor = await api(`/demo/session?role=${encodeURIComponent(savedRole)}`, { demoRole: savedRole, timeoutMs: 12000 });
           if (cancelled) return;
           setUser(actor);
           setLanguage(actor.preferred_language || "en");
@@ -153,8 +163,7 @@ export default function App() {
           localStorage.removeItem("sangath_workspace_role");
           setUser(null);
           setWorkspaceStarted(false);
-          setJoinError(error.message || "This workspace is not available yet. Please choose a role to continue.");
-          window.history.replaceState({}, "", "/");
+          setWorkspaceError({ role: savedRole, message: error.message || "The workspace service could not be reached." });
         } finally {
           if (!cancelled) setChecking(false);
         }
@@ -192,6 +201,10 @@ export default function App() {
         void enterWorkspace(route.role);
       } else if (route.kind === "not-found") {
         window.history.replaceState({}, "", "/");
+      }
+      if (route.kind === "landing" && DIRECT_ROLE_ENTRY) {
+        setWorkspaceError(null);
+        setJoinError("");
       }
       if (route.kind === "landing" && DIRECT_ROLE_ENTRY && user) {
         clearToken();
@@ -239,8 +252,16 @@ export default function App() {
   };
   let content;
 
-  if (checking) {
-    content = <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>Loading your Sangath experience…</span></div>;
+  if (checking || enteringRole) {
+    content = <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>Connecting to Sangath services…</span></div>;
+  } else if (workspaceError) {
+    content = <WorkspaceConnectionScreen
+      role={workspaceError.role}
+      error={workspaceError.message}
+      onRetry={() => enterWorkspace(workspaceError.role)}
+      onBack={() => switchWorkspace()}
+      retrying={Boolean(enteringRole)}
+    />;
   } else if (!token || !user) {
     const currentRoute = parseAppRoute(window.location.pathname);
     const isInvitation = new URLSearchParams(window.location.search).has("invite");
@@ -283,6 +304,37 @@ export default function App() {
     {createAccountOpen && <CreateAccountModal onClose={() => setCreateAccountOpen(false)} notify={notify} initialRole={accountInitialRole}/>}
     {toast && <div className={`toast toast-${toast.tone}`} role="status"><span>{toast.tone === "error" ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}</span>{toast.message}<button onClick={() => setToast(null)} aria-label="Dismiss"><X size={14}/></button></div>}
   </>;
+}
+
+function WorkspaceConnectionScreen({ role, error, onRetry, onBack, retrying }) {
+  const roleNames = { leader: "SHG Leader", member: "SHG Member", buyer: "Buyer", federation: "Federation / NGO" };
+  const apiConfigured = Boolean((import.meta.env.VITE_API_BASE || "").trim());
+  return <main className="workspace-connection-page">
+    <div className="workspace-connection-brand">
+      <span className="landing-brand-mark"><HeartHandshake size={21}/></span>
+      <strong>Sangath</strong>
+    </div>
+    <section className="workspace-connection-card">
+      <div className="connection-icon"><WifiOff size={23}/></div>
+      <div className="landing-eyebrow">{roleNames[role] || "Sangath workspace"}</div>
+      <h1>We couldn’t connect to your workspace.</h1>
+      <p className="connection-lede">Your entry is ready, but the Sangath workspace service did not respond. This is a connection issue, not an account or role issue.</p>
+      <div className="connection-diagnostic">
+        <strong>What needs attention</strong>
+        <p>{error}</p>
+        <ul>
+          <li>{apiConfigured ? "Confirm the FastAPI service is running and reachable." : "Set VITE_API_BASE in Vercel to your deployed FastAPI URL ending in /api/v1, then redeploy the frontend."}</li>
+          <li>Allow https://sakhixsetu.vercel.app in the backend CORS_ORIGINS setting.</li>
+          <li>Confirm the backend is running with the seeded workspace data enabled for this shared preview.</li>
+        </ul>
+      </div>
+      <div className="connection-actions">
+        <button className="landing-primary-button" type="button" onClick={onRetry} disabled={retrying}>{retrying ? "Connecting…" : "Try again"}<ArrowRight size={17}/></button>
+        <button className="connection-back-button" type="button" onClick={onBack}>Back to Sangath</button>
+      </div>
+      <small className="connection-footnote">If you manage this deployment, check the backend /health endpoint and the Vercel production environment variables.</small>
+    </section>
+  </main>;
 }
 
 function LoginScreen({ onLogin, loading, notify }) {

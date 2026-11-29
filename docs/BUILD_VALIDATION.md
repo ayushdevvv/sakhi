@@ -11,13 +11,17 @@ This record separates checks completed in the isolated build environment from ch
 - PostCSS parse of the complete stylesheet.
 - Static visual review of the landing layout at desktop dimensions.
 - Frontend route parser checks for landing, sign-in, leader sections, member, buyer and federation paths.
-- `frontend/vercel.json` JSON and SPA rewrite validation.
+- `frontend/vercel.json` JSON, SPA rewrite and no-cache service-worker header validation.
+- Service-worker v3 syntax validation; navigation failures return a safe offline response rather than rejecting the FetchEvent.
+- Workspace-entry failure path now preserves the requested URL and renders a retryable connection screen when `VITE_API_BASE` is missing or FastAPI is unreachable.
+- Workspace bootstrap requests have a 12-second timeout so a stalled backend cannot leave the visitor on an indefinite loading screen.
 - TypeScript parser validation of all frontend JS/JSX source after the route correction.
 - Windows setup script and run commands reviewed for the no-Docker local workflow.
 
 ## Not completed in this build
 
-- `npm install` and `vite build`. The registry request failed with DNS `EAI_AGAIN`; package dependencies could not be fetched. The JSX parser check is not a substitute for a Vite production bundle.
+- `npm install` and `vite build`. The package registry could not be reached from this environment and the install timed out; package dependencies could not be fetched. The JSX parser check is not a substitute for a Vite production bundle.
+- Live Vercel behaviour could not be verified from this environment. The site owner must add the deployed FastAPI URL as `VITE_API_BASE` in Vercel and redeploy.
 - Full FastAPI application import and TestClient route smoke tests. The isolated environment lacks `pwdlib`; install `backend/requirements.txt` before exercising the application routes and password/security tests.
 - LangGraph provider integration tests and durable checkpoint validation. The `langgraph` package and production checkpoint service are not available here.
 - Production deployment against PostgreSQL, durable LangGraph Postgres checkpoints, object storage, TLS, reverse proxy, SMTP and backup/restore.

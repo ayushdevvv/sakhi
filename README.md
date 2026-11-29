@@ -173,3 +173,8 @@ Mandeep Singh · Ayush Dixit · Jitenshi Gautam · Palak Singh
 ## License
 
 MIT for this starter repository unless a separate team or event policy requires a different project licence. Third-party packages and any partner datasets remain subject to their own licences and terms. Before publishing real SHG data or product photographs, secure the required permissions.
+
+
+## If a role workspace does not open
+
+The Vercel frontend cannot create a role workspace without a deployed FastAPI URL. Set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct` in Vercel Production, then redeploy. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`, and the synthetic preview backend must return a user from `/api/v1/demo/session?role=leader`. The app now shows a connection screen with a retry action instead of remaining on the landing page. See `docs/VERCEL_DEPLOYMENT.md`.

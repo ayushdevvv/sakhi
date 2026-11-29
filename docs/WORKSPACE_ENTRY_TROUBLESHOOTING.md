@@ -1,0 +1,50 @@
+# Sangath workspace entry troubleshooting
+
+The public landing page is served by Vercel. The leader, member, buyer and federation workspaces require the separate FastAPI backend.
+
+## 1. Verify the backend first
+
+Open these URLs using the actual deployed FastAPI host (not the Vercel frontend host):
+
+- `https://YOUR-API-HOST/health` — must return `{"status":"ok", ...}`.
+- `https://YOUR-API-HOST/api/v1/demo/session?role=leader` — for the public synthetic preview, must return the seeded leader identity.
+- Repeat the second URL with `role=member`, `role=buyer` and `role=federation`.
+
+If `/health` fails, deploy or restart the backend. If `/health` works but the demo-session endpoint returns 404/503, check `ENVIRONMENT=development`, `DEMO_MODE=true`, `SEED_DEMO=true` and that the seeded database initialised successfully.
+
+## 2. Configure Vercel
+
+In Vercel → Project → Settings → Environment Variables, set these for Production:
+
+```dotenv
+VITE_API_BASE=https://YOUR-API-HOST/api/v1
+VITE_WORKSPACE_ENTRY_MODE=direct
+```
+
+`VITE_API_BASE` must be the FastAPI URL. It must not point to `sakhixsetu.vercel.app`, localhost, or a URL that only serves the frontend. Vite embeds environment variables at build time, so redeploy after changing them.
+
+## 3. Configure backend CORS
+
+For the public site, include this exact origin in the backend:
+
+```dotenv
+CORS_ORIGINS=https://sakhixsetu.vercel.app
+FRONTEND_URL=https://sakhixsetu.vercel.app
+```
+
+Add the Vercel preview origin separately only if preview deployments need access. Restart the backend after changing these values.
+
+## 4. Refresh the browser worker
+
+Service worker v3 no longer rejects navigation requests when both the network and shell cache are unavailable. After deploying the updated frontend, hard refresh once. If Chrome still shows the old `sw.js` worker, open DevTools → Application → Service Workers → Unregister, then reload the page. The updated worker registers automatically.
+
+## 5. Expected result
+
+- `/` always shows the public Sangath landing page.
+- Clicking a role immediately navigates to `/workspace/<role>` and shows a short connection state.
+- A successful FastAPI session opens the selected workspace.
+- A failed API request displays a retryable connection screen with the backend error. It no longer leaves the user on the landing page or loops indefinitely.
+
+## Security boundary
+
+Direct role entry is for a public hackathon preview backed only by synthetic data. Do not connect it to real SHG identities, personal phone numbers, member earnings, bank details or buyer contracts. A real production deployment must use authenticated accounts, tenant isolation and secured financial approvals.

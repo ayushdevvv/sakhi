@@ -22,7 +22,21 @@ VITE_WORKSPACE_ENTRY_MODE=direct
 
 Replace `YOUR-API-HOST` with the actual deployed FastAPI host. Do not use `127.0.0.1` or `localhost` in Vercel. Vite variables are embedded at build time; after changing them, trigger a new deployment. An existing Vercel variable overrides `.env.production`, so set `VITE_WORKSPACE_ENTRY_MODE=direct` in the Vercel project settings. An old `VITE_DEMO_MODE` variable is no longer used by the frontend.
 
-The checked-in `frontend/.env.production` enables direct role entry by default for the hackathon staging build. It contains no API URL and no secret.
+The checked-in `frontend/.env.production` enables direct role entry by default for the hackathon staging build. It contains no API URL and no secret. Use `frontend/.env.production.example` as the template for the required `VITE_API_BASE` value.
+
+## If selecting a role stays on the landing page
+
+The landing page is static and can load without FastAPI. Opening a role requires the backend endpoint `GET /api/v1/demo/session?role=leader` (or `member`, `buyer`, `federation`). If `VITE_API_BASE` is blank, points to localhost, or the backend is offline/CORS-blocked, the app cannot create the workspace identity. The updated frontend now keeps the requested workspace URL and shows a connection screen with the actual error instead of silently returning to the landing page.
+
+Check the backend directly in a browser:
+
+1. Open `https://YOUR-API-HOST/health`. It must return JSON with `status: ok`.
+2. Open `https://YOUR-API-HOST/api/v1/demo/session?role=leader`. In the shared synthetic preview it must return a leader identity, not a 404/503.
+3. In Vercel → Project → Settings → Environment Variables, set `VITE_API_BASE` to `https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct` for Production.
+4. Redeploy the frontend after changing Vite variables. They are embedded at build time.
+5. In the backend environment, set `CORS_ORIGINS=https://sakhixsetu.vercel.app` and keep the preview database synthetic only.
+
+The service worker was updated to v3. It no longer rejects a navigation when the network and shell cache are both unavailable. After deploying, hard refresh once. If Chrome still reports the previous worker, open DevTools → Application → Service Workers → Unregister, then reload; the new worker will register automatically.
 
 ## Backend settings for direct role entry
 

@@ -81,3 +81,8 @@ The package includes test and build notes in `docs/BUILD_VALIDATION.md`. Install
 ## Team
 
 Mandeep Singh · Ayush Dixit · Jitenshi Gautam · Palak Singh
+
+
+## Direct workspace entry troubleshooting
+
+The public landing page does not need the backend. The four Join buttons require a reachable FastAPI backend. In Vercel Production, set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct`, then redeploy. Check `https://YOUR-API-HOST/health` and `https://YOUR-API-HOST/api/v1/demo/session?role=leader` first. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`. See `docs/VERCEL_DEPLOYMENT.md` for the exact checklist.

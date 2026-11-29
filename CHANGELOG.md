@@ -39,3 +39,14 @@
 - Added `frontend/vercel.json` with Vite build settings and SPA history fallback.
 - Added Vercel deployment instructions and explicit synthetic-data-only staging boundaries.
 - Bumped service-worker cache to invalidate the previous app shell.
+
+
+## 1.3.1 — Workspace boot and service-worker recovery
+
+- Workspace URLs are pushed before the API session request so the user receives a meaningful loading or connection state.
+- A failed direct-entry request now preserves the selected workspace URL and shows a retryable backend-connection screen instead of silently returning to the landing page.
+- Added a 12-second timeout to workspace-session bootstrap requests.
+- Improved backend and CORS diagnostics for missing or unreachable `VITE_API_BASE`.
+- Reworked service worker to v3 so navigation and asset fetch failures always return a valid response; no more rejected `FetchEvent` from an empty cache fallback.
+- Added `updateViaCache: none` service-worker update and no-cache response headers in `vercel.json`.
+- Added a Vercel troubleshooting guide with the exact FastAPI health and demo-session checks.

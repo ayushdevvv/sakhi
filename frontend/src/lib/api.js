@@ -7,9 +7,9 @@ export function clearToken() { localStorage.removeItem("sangath_token"); }
 
 export async function api(path, options = {}) {
   if (!API_BASE) {
-    throw new Error("Sangath's API is not connected. Add VITE_API_BASE in Vercel Settings → Environment Variables, then redeploy.");
+    throw new Error("VITE_API_BASE is not configured. Add your deployed FastAPI URL in Vercel Project Settings → Environment Variables and redeploy the frontend.");
   }
-  const { demoRole, ...requestOptions } = options;
+  const { demoRole, timeoutMs = 0, ...requestOptions } = options;
   const headers = { "Content-Type": "application/json", ...(requestOptions.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -17,10 +17,22 @@ export async function api(path, options = {}) {
     headers["X-Sangath-Demo-Role"] = demoRole || localStorage.getItem("sangath_workspace_role") || "leader";
   }
   let response;
+  let timeoutId;
+  const controller = timeoutMs ? new AbortController() : null;
+  if (controller) timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    response = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers });
-  } catch {
-    throw new Error("Sangath could not reach its workspace service. Check the API URL and backend availability.");
+    response = await fetch(`${API_BASE}${path}`, {
+      ...requestOptions,
+      headers,
+      ...(controller && !requestOptions.signal ? { signal: controller.signal } : {}),
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      throw new Error(`The workspace service did not respond within ${Math.round(timeoutMs / 1000)} seconds. Check the backend health endpoint and try again.`);
+    }
+    throw new Error("The FastAPI service could not be reached. Check that the backend is deployed, its /health endpoint responds, and CORS allows this Vercel domain.");
+  } finally {
+    if (timeoutId) window.clearTimeout(timeoutId);
   }
   const contentType = response.headers.get("content-type") || "";
   const body = contentType.includes("application/json") ? await response.json() : await response.text();

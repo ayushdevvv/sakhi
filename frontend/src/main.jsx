@@ -4,7 +4,17 @@ import App from "./App.jsx";
 import "./styles.css";
 
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+  window.addEventListener("load", async () => {
+    try {
+      // updateViaCache:none forces the browser to check the current worker script.
+      // sw.js v3 safely handles failed navigations and replaces the older worker.
+      const registration = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+      await registration.update().catch(() => undefined);
+    } catch (error) {
+      // The application remains usable when service-worker installation is blocked.
+      console.warn("Sangath offline support could not be updated:", error);
+    }
+  });
 }
 
 createRoot(document.getElementById("root")).render(
