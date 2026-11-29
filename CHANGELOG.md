@@ -60,3 +60,9 @@
 - Added idempotent public preview seed identities with undisclosed random passwords.
 - Added Render start script to run Alembic migrations before Uvicorn.
 - Preserved the previous local development no-login mode and the old session/header aliases for backward compatibility.
+
+## 2026-11-29 — Public workspace render fix
+
+- Fixed the React render guard so a public workspace session can render without a bearer token. Public preview sessions are intentionally resolved by the backend role header and remain read-only.
+- Persisted the selected public workspace role when restoring a direct workspace URL, ensuring subsequent API reads use the correct `X-Sangath-Workspace-Role` header.
+- This fixes the case where `/api/v1/workspace/session` returned HTTP 200 but the UI immediately rendered the public landing page again.

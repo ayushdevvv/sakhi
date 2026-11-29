@@ -153,6 +153,9 @@ export default function App() {
         try {
           const actor = await api(`/workspace/session?role=${encodeURIComponent(savedRole)}`, { workspaceRole: savedRole, timeoutMs: 12000 });
           if (cancelled) return;
+          // Restore the role header used by subsequent read-only public workspace
+          // API requests. The session endpoint itself is not an auth token.
+          localStorage.setItem("sangath_workspace_role", savedRole);
           setUser(actor);
           setLanguage(actor.preferred_language || "en");
           setMemberMode(actor.role === "member");
@@ -262,7 +265,10 @@ export default function App() {
       onBack={() => switchWorkspace()}
       retrying={Boolean(enteringRole)}
     />;
-  } else if (!token || !user) {
+  } else if ((!DIRECT_ROLE_ENTRY && !token) || !user) {
+    // Public workspace sessions intentionally have no bearer token. Once the
+    // role session resolves, render its workspace instead of falling back to
+    // the landing page solely because token is null.
     const currentRoute = parseAppRoute(window.location.pathname);
     const isInvitation = new URLSearchParams(window.location.search).has("invite");
     if (currentRoute.kind === "signin" || isInvitation) {
