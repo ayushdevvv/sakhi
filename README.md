@@ -41,63 +41,27 @@ This repository is a **production-oriented beta / venture foundation** built for
 
 ## Quick start on Windows 10/11
 
-Prerequisites:
-
-- Python 3.11 or 3.12 (3.13 may work, but validate every dependency in your environment).
-- Node.js 20 LTS or newer with npm.
-- PowerShell.
-
-From the repository root:
+Prerequisites: Python 3.11 or 3.12, Node.js 20 or newer, npm and PowerShell.
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\setup_windows.ps1
-```
-
-This creates a local Python virtual environment, installs backend requirements, creates a development `.env` with a generated secret, and installs frontend packages.
-
-Run both apps:
-
-```powershell
 .\scripts\run_all.ps1
 ```
 
-Or start them separately in two terminals:
+The local app opens on the Sangath landing page. Choose **Join as SHG Leader**, **Join as SHG Member**, **Join as Buyer**, or **Join as Federation / NGO** to enter that workspace directly. Use **Switch workspace** to return to the landing page. Each workspace contains a **Create account** action; account requests are saved as pending and require coordinator verification before an account is activated.
 
-```powershell
-.\scripts\run_backend.bat
-```
+Open: Web app <http://localhost:5173>, API <http://127.0.0.1:8000>, API docs <http://127.0.0.1:8000/docs>.
 
-```powershell
-.\scripts\run_frontend.bat
-```
+### Local direct-entry mode
 
-Open:
+The default local frontend configuration uses `VITE_DEMO_MODE=true` to provide direct role entry against seeded local records. This is a development convenience, **not authentication**. Keep it on a private local machine only. Never expose no-login mode publicly or enter real member, buyer or financial data into seeded local workspaces.
 
-- Web app: <http://localhost:5173>
-- API: <http://127.0.0.1:8000>
-- OpenAPI docs (development only): <http://127.0.0.1:8000/docs>
-- Health: <http://127.0.0.1:8000/health>
-- Readiness: <http://127.0.0.1:8000/health/ready>
+For a public or production deployment, set `VITE_DEMO_MODE=false`, `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`; use PostgreSQL, durable LangGraph checkpoints and the authenticated invitation/sign-in flow. Production startup rejects no-login mode. See [Deployment](docs/DEPLOYMENT.md) and [Security](docs/SECURITY.md).
 
-The API seeds a clearly labelled synthetic demo SHG when `SEED_DEMO=true`.
+### Create account flow
 
-### No-login local preview
-
-The default frontend environment sets `VITE_DEMO_MODE=true`. The app opens directly to the group overview; there is no login or OTP screen. Use **Preview member experience** at the bottom of the left navigation to switch between the group leader and the seeded member workspace, then use **Leader view** to return.
-
-The API resolves a fixed seeded demo identity from `X-Sangath-Demo-Role`. This bypass is accepted only when both `DEMO_MODE=true` and `ENVIRONMENT=development`. It is intentionally convenient for local demos and is **not authentication**. Do not expose this mode on a shared network or public deployment, and never enter real member, buyer or financial data into the demo workspace.
-
-For a secured deployment, set `VITE_DEMO_MODE=false` and use the normal authenticated sign-in flow with `DEMO_MODE=false`, `SEED_DEMO=false`, PostgreSQL and the production release gates in `docs/DEPLOYMENT.md`.
-
-## Quick start on macOS / Linux
-
-```bash
-bash scripts/setup_unix.sh
-bash scripts/run_all.sh
-```
-
-Or run backend and frontend in separate terminals with `scripts/run_backend.sh` and `scripts/run_frontend.sh`.
+The in-workspace **Create account** button submits an onboarding request. It does not instantly provision access. A coordinator must verify the applicant and their SHG, federation or buyer organisation before an authorised invitation is issued.
 
 ## Production deployment (no Docker)
 

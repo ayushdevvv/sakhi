@@ -8,17 +8,13 @@ import {
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
+import LandingPage from "./components/LandingPage.jsx";
+import CreateAccountModal from "./components/CreateAccountModal.jsx";
+import { BuyerPortal, FederationPortal } from "./components/RolePortals.jsx";
 import { api, clearToken, getToken, money, rupees, setToken } from "./lib/api.js";
 import { queueMutation, flushOfflineQueue, queuedCount, rejectedMutations, removeQueuedMutation } from "./lib/offline.js";
 
 const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
-
-const DEMO_ACCOUNTS = {
-  leader: { email: "leader@sangath.demo", password: "Leader@Sangath2026!" },
-  treasurer: { email: "treasurer@sangath.demo", password: "Treasurer@2026!" },
-  member: { email: "member@sangath.demo", password: "Member@Sangath2026!" },
-  inspector: { email: "inspector@sangath.demo", password: "Inspector@2026!" },
-};
 
 function Button({ children, variant = "primary", size = "md", icon: Icon, onClick, disabled, type = "button" }) {
   return <button type={type} className={`btn btn-${variant} btn-${size}`} onClick={onClick} disabled={disabled}>{Icon && <Icon size={size === "sm" ? 14 : 16}/ >}{children}</button>;
@@ -47,7 +43,10 @@ export default function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [memberMode, setMemberMode] = useState(false);
-  const [bootError, setBootError] = useState("");
+  const [workspaceStarted, setWorkspaceStarted] = useState(false);
+  const [enteringRole, setEnteringRole] = useState(null);
+  const [joinError, setJoinError] = useState("");
+  const [createAccountOpen, setCreateAccountOpen] = useState(false);
 
   const notify = useCallback((message, tone = "success") => {
     setToast({ message, tone });
@@ -59,31 +58,49 @@ export default function App() {
     setLoginLoading(true);
     try {
       const result = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      setToken(result.access_token); setTokenState(result.access_token); setUser(result.user);
-      setLanguage(result.user.preferred_language || "en"); setMemberMode(result.user.role === "member");
+      setToken(result.access_token);
+      setTokenState(result.access_token);
+      setUser(result.user);
+      setLanguage(result.user.preferred_language || "en");
+      setMemberMode(result.user.role === "member");
+      setWorkspaceStarted(true);
       setActive(result.user.role === "member" ? "member" : "overview");
     } catch (error) { notify(error.message, "error"); }
     finally { setLoginLoading(false); }
   };
 
-  const logout = () => { clearToken(); setTokenState(null); setUser(null); setMemberMode(false); setActive("overview"); };
-
-  const loadDemoRole = async (role, showMessage = false) => {
-    const allowedRoles = ["leader", "member", "treasurer", "inspector"];
+  const enterWorkspace = async role => {
+    const allowedRoles = ["leader", "member", "buyer", "federation"];
     const nextRole = allowedRoles.includes(role) ? role : "leader";
-    localStorage.setItem("sangath_demo_role", nextRole);
+    setEnteringRole(nextRole);
+    setJoinError("");
     try {
       const actor = await api(`/demo/session?role=${encodeURIComponent(nextRole)}`, { demoRole: nextRole });
+      localStorage.setItem("sangath_workspace_role", nextRole);
       setUser(actor);
       setLanguage(actor.preferred_language || "en");
       setMemberMode(actor.role === "member");
       setActive(actor.role === "member" ? "member" : "overview");
-      setBootError("");
-      if (showMessage) notify(actor.role === "member" ? "Member experience opened." : "Group workspace opened.", "info");
+      setWorkspaceStarted(true);
     } catch (error) {
-      setBootError(error.message || "Could not open the demo workspace.");
-      setUser(null);
+      localStorage.removeItem("sangath_workspace_role");
+      setJoinError(error.message || "We could not open this workspace. Please try again.");
+    } finally { setEnteringRole(null); }
+  };
+
+  const switchWorkspace = () => {
+    if (!DEMO_MODE) {
+      notify("Workspace access is managed by your organisation. Contact your coordinator to change roles.", "info");
+      return;
     }
+    clearToken();
+    setTokenState(null);
+    setUser(null);
+    setMemberMode(false);
+    setWorkspaceStarted(false);
+    setActive("overview");
+    setJoinError("");
+    localStorage.removeItem("sangath_workspace_role");
   };
 
   useEffect(() => {
@@ -91,11 +108,12 @@ export default function App() {
     const initialise = async () => {
       setChecking(true);
       if (DEMO_MODE) {
-        // No login or OTP screen in the local demo. The backend only accepts
-        // this seeded role header while DEMO_MODE=true; production forbids it.
         clearToken();
-        const savedRole = localStorage.getItem("sangath_demo_role") || "leader";
-        localStorage.setItem("sangath_demo_role", savedRole);
+        const savedRole = localStorage.getItem("sangath_workspace_role");
+        if (!savedRole) {
+          if (!cancelled) setChecking(false);
+          return;
+        }
         try {
           const actor = await api(`/demo/session?role=${encodeURIComponent(savedRole)}`, { demoRole: savedRole });
           if (cancelled) return;
@@ -103,19 +121,31 @@ export default function App() {
           setLanguage(actor.preferred_language || "en");
           setMemberMode(actor.role === "member");
           setActive(actor.role === "member" ? "member" : "overview");
-          setBootError("");
-        } catch (error) {
-          if (!cancelled) setBootError(error.message || "Could not open the demo workspace.");
-        } finally { if (!cancelled) setChecking(false); }
+          setWorkspaceStarted(true);
+        } catch {
+          localStorage.removeItem("sangath_workspace_role");
+          setUser(null);
+          setWorkspaceStarted(false);
+        } finally {
+          if (!cancelled) setChecking(false);
+        }
         return;
       }
-      if (!token) { if (!cancelled) setChecking(false); return; }
+      if (!token) {
+        if (!cancelled) setChecking(false);
+        return;
+      }
       api("/auth/me").then(data => {
         if (cancelled) return;
-        setUser(data); setLanguage(data.preferred_language || "en");
-        setMemberMode(data.role === "member"); setActive(data.role === "member" ? "member" : "overview");
+        setUser(data);
+        setLanguage(data.preferred_language || "en");
+        setMemberMode(data.role === "member");
+        setActive(data.role === "member" ? "member" : "overview");
+        setWorkspaceStarted(true);
       }).catch(() => {
-        clearToken(); setTokenState(null); setUser(null);
+        clearToken();
+        setTokenState(null);
+        setUser(null);
       }).finally(() => { if (!cancelled) setChecking(false); });
     };
     initialise();
@@ -135,53 +165,70 @@ export default function App() {
       }
     };
     const onOffline = () => setOnline(false);
-    window.addEventListener("online", onOnline); window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     return () => { window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); };
   }, [notify]);
 
   const switchMemberMode = async () => {
-    if (DEMO_MODE && user?.demo_mode) {
-      await loadDemoRole(user.role === "member" ? "leader" : "member", true);
+    if (DEMO_MODE && user) {
+      await enterWorkspace(user.role === "member" ? "leader" : "member");
       return;
     }
-    notify("For a live workspace, open the member's own authenticated account.", "info");
+    notify("Open the other workspace using its authorised account.", "info");
   };
 
-  if (checking) return <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>{DEMO_MODE ? "Opening the Sangath demo workspace…" : "Loading Sangath securely…"}</span></div>;
-  if (DEMO_MODE && !user) return <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Workspace unavailable</strong><span>{bootError || "Start the Sangath API and refresh this page."}</span><button className="btn btn-primary" onClick={()=>loadDemoRole("leader")}>Retry</button></div>;
-  if (!DEMO_MODE && (!token || !user)) return <LoginScreen onLogin={login} loading={loginLoading} notify={notify}/>;
-  if (memberMode || user?.role === "member") return <MemberPortal user={user} language={language} setLanguage={setLanguage} onLeaderMode={switchMemberMode} notify={notify} online={online}/>;
+  const createAccountButton = () => setCreateAccountOpen(true);
+  let content;
 
-  return <div className="app-shell">
-    <Sidebar active={active} onNavigate={setActive} user={user} onMemberMode={switchMemberMode}/>
-    <main className="main-shell">
-      <Topbar user={user} language={language} setLanguage={setLanguage} online={online}/>
-      {DEMO_MODE && <div className="demo-mode-banner"><Sparkles size={14}/><span>Preview workspace</span><strong>Demo data only</strong><span className="demo-banner-separator">•</span><span>Choose “Preview member experience” to view the member app</span></div>}
-      <div className="page-content">
-        {active === "overview" && <Dashboard onNavigate={setActive} notify={notify} user={user}/>}
-        {active === "orders" && <OrdersPage notify={notify}/>}
-        {active === "members" && <MembersPage notify={notify}/>}
-        {active === "allocation" && <AllocationPage notify={notify}/>}
-        {active === "rescue" && <RescuePage notify={notify}/>}
-        {active === "quality" && <QualityPage notify={notify}/>}
-        {active === "earnings" && <EarningsPage notify={notify}/>}
-        {active === "inventory" && <InventoryPage notify={notify}/>}
-        {active === "templates" && <TemplatesPage notify={notify}/>}
-        {active === "reports" && <ReportsPage notify={notify}/>}
-        {active === "settings" && <SettingsPage notify={notify}/>}
-      </div>
-      <footer className="app-footer"><span>© 2026 Sangath · Work, trust and growth.</span><span>Designed for collective enterprise operations <span className="footer-dot">●</span></span></footer>
-    </main>
-    {toast && <div className={`toast toast-${toast.tone}`}><span>{toast.tone === "error" ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}</span>{toast.message}<button onClick={()=>setToast(null)}><X size={14}/></button></div>}
-  </div>;
+  if (checking) {
+    content = <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>Loading your Sangath experience…</span></div>;
+  } else if (DEMO_MODE && !workspaceStarted) {
+    content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError}/>;
+  } else if (DEMO_MODE && !user) {
+    content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError || "Choose a workspace to continue."}/>;
+  } else if (!DEMO_MODE && (!token || !user)) {
+    content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify}/>;
+  } else if (user?.role === "buyer") {
+    content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
+  } else if (user?.role === "federation_admin") {
+    content = <FederationPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
+  } else if (memberMode || user?.role === "member") {
+    content = <MemberPortal user={user} language={language} setLanguage={setLanguage} onLeaderMode={switchMemberMode} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} online={online}/>;
+  } else {
+    content = <div className="app-shell">
+      <Sidebar active={active} onNavigate={setActive} user={user} onSwitchWorkspace={switchWorkspace}/>
+      <main className="main-shell">
+        <Topbar user={user} language={language} setLanguage={setLanguage} online={online} onCreateAccount={createAccountButton}/>
+        <div className="page-content">
+          {active === "overview" && <Dashboard onNavigate={setActive} notify={notify} user={user}/>}
+          {active === "orders" && <OrdersPage notify={notify}/>}
+          {active === "members" && <MembersPage notify={notify}/>}
+          {active === "allocation" && <AllocationPage notify={notify}/>}
+          {active === "rescue" && <RescuePage notify={notify}/>}
+          {active === "quality" && <QualityPage notify={notify}/>}
+          {active === "earnings" && <EarningsPage notify={notify}/>}
+          {active === "inventory" && <InventoryPage notify={notify}/>}
+          {active === "templates" && <TemplatesPage notify={notify}/>}
+          {active === "reports" && <ReportsPage notify={notify}/>}
+          {active === "settings" && <SettingsPage notify={notify}/>}
+        </div>
+        <footer className="app-footer"><span>© 2026 Sangath · Work, trust and growth.</span><span>Designed for collective enterprise operations <span className="footer-dot">●</span></span></footer>
+      </main>
+    </div>;
+  }
+
+  return <>
+    {content}
+    {createAccountOpen && <CreateAccountModal onClose={() => setCreateAccountOpen(false)} notify={notify} initialRole={user?.role === "federation_admin" ? "federation" : (user?.role || "leader")}/>}
+    {toast && <div className={`toast toast-${toast.tone}`} role="status"><span>{toast.tone === "error" ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}</span>{toast.message}<button onClick={() => setToast(null)} aria-label="Dismiss"><X size={14}/></button></div>}
+  </>;
 }
 
 function LoginScreen({ onLogin, loading, notify }) {
   const inviteToken = new URLSearchParams(window.location.search).get("invite");
-  const demoEnabled = import.meta.env.VITE_SHOW_DEMO_ACCOUNTS === "true";
-  const [email, setEmail] = useState(demoEnabled ? DEMO_ACCOUNTS.leader.email : "");
-  const [password, setPassword] = useState(demoEnabled ? DEMO_ACCOUNTS.leader.password : "");
-  const [showDemo, setShowDemo] = useState(demoEnabled);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [invitePassword, setInvitePassword] = useState("");
   const [inviteConfirm, setInviteConfirm] = useState("");
   const [inviteLoading, setInviteLoading] = useState(false);
@@ -199,7 +246,7 @@ function LoginScreen({ onLogin, loading, notify }) {
     finally { setInviteLoading(false); }
   };
   return <div className="login-page">
-    <div className="login-visual"><div className="login-visual-top"><div className="brand-mark"><HeartHandshake size={22}/></div><span>SANGATH</span>{demoEnabled&&<Badge tone="green">DEMO WORKSPACE</Badge>}</div>
+    <div className="login-visual"><div className="login-visual-top"><div className="brand-mark"><HeartHandshake size={22}/></div><span>SANGATH</span></div>
       <div className="login-copy"><div className="eyebrow eyebrow-light">COLLECTIVE WORK. FAIR EARNINGS.</div><h1>One order.<br/><em>Every contribution</em><br/>accounted for.</h1><p>The operating system for women led collective enterprises. Coordinate production, protect trust and make every earning explainable.</p><div className="login-feature-list"><span><Check size={15}/> Fair work allocation</span><span><Check size={15}/> Stage wise quality</span><span><Check size={15}/> Transparent earnings</span></div></div>
       <div className="login-visual-bottom"><span>VOICE FIRST · MULTILINGUAL · OFFLINE READY</span><span>TECH4BHARAT 2026</span></div>
     </div>
@@ -209,8 +256,8 @@ function LoginScreen({ onLogin, loading, notify }) {
         <p className="small-note">This one time invitation expires after three days. Do not forward the link.</p>
       </> : <><div className="login-form-top"><div className="eyebrow">WELCOME</div><h2>Sign in to Sangath</h2><p>Access your group's production workspace.</p></div>
         <form onSubmit={e=>{e.preventDefault();onLogin(email,password);}} className="form-stack"><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><Button type="submit" disabled={loading}>{loading ? "Signing in…" : "Continue to workspace"}<ArrowRight size={16}/></Button></form>
-        {demoEnabled&&<div className="login-demo-box"><button className="demo-toggle" onClick={()=>setShowDemo(!showDemo)}><Sparkles size={16}/> Demo accounts <ChevronRight size={15} className={showDemo ? "rotate-90" : ""}/></button>{showDemo && <div className="demo-accounts">{Object.entries(DEMO_ACCOUNTS).map(([role, account])=><button key={role} onClick={()=>{setEmail(account.email);setPassword(account.password);}}><span>{role.charAt(0).toUpperCase()+role.slice(1)}</span><small>{account.email}</small><ArrowUpRight size={13}/></button>)}</div>}</div>}
-        {demoEnabled&&<div className="login-disclaimer"><ShieldCheck size={15}/> Seeded workspace uses sample operational records. Do not enter real member data in the demo deployment.</div>}
+        
+        
       </>}
     </div></div>
   </div>;
@@ -333,7 +380,7 @@ function MembersPage({ notify }) {
     <div className="stat-grid stat-grid-three"><Stat label="Registered members" value={members.length} note="Group member profiles" icon={Users} tone="purple"/><Stat label="Available today" value={members.filter(m => m.available_today).length} note="Ready for assignments" icon={CheckCircle2} tone="green"/><Stat label="Skills recorded" value={new Set(members.flatMap(m => m.skills)).size} note="Across the group" icon={WandSparkles} tone="teal"/></div>
     <section className="panel"><div className="panel-head"><div><h2>Member directory</h2><p>Capacity and skill profiles used by FairWork</p></div><div className="filter-search compact"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a member"/></div></div><div className="table-wrap"><table><thead><tr><th>MEMBER</th><th>SKILLS</th><th>HOURS / DAY</th><th>CAPACITY / DAY</th><th>LANGUAGE</th><th>AVAILABILITY</th></tr></thead><tbody>{filtered.map(m => <tr key={m.id}><td><div className="member-cell"><span className="avatar avatar-soft">{initials(m.name)}</span><div><strong>{m.name}</strong><small>{m.member_code}</small></div></div></td><td><div className="chip-list">{m.skills.slice(0, 3).map(s => <span className="skill-chip" key={s}>{s}</span>)}</div></td><td>{m.available_hours_per_day} hrs</td><td>{m.capacity_per_day} units</td><td>{({ hi: "Hindi", kn: "Kannada", en: "English" }[m.preferred_language] || m.preferred_language)}</td><td><Badge tone={m.available_today ? "green" : "gray"}>{m.available_today ? "Available" : "Unavailable"}</Badge></td></tr>)}</tbody></table>{loading && <div className="skeleton large"/>}</div></section>
     {showInvite && <Modal title="Invite an SHG member" subtitle="Create a member profile and send a one time password setup link." onClose={() => setShowInvite(false)}><form className="form-stack" onSubmit={createInvite}><label>Full name<input value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} required/></label><label>Email address<input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required/></label><label>Phone (optional)<input value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })}/></label><div className="form-row"><label>Preferred language<select value={form.preferred_language} onChange={e => setForm({ ...form, preferred_language: e.target.value })}><option value="hi">Hindi</option><option value="kn">Kannada</option><option value="en">English</option></select></label><label>Member code<input value={form.member_code} onChange={e => setForm({ ...form, member_code: e.target.value })} placeholder="Auto generated"/></label></div><label>Skills (comma separated)<input value={form.skills} onChange={e => setForm({ ...form, skills: e.target.value })} placeholder="stitching, finishing, packing"/></label><div className="form-row"><label>Units per day<input type="number" min="1" max="500" value={form.capacity_per_day} onChange={e => setForm({ ...form, capacity_per_day: e.target.value })}/></label><label>Hours per day<input type="number" min="1" max="12" value={form.available_hours_per_day} onChange={e => setForm({ ...form, available_hours_per_day: e.target.value })}/></label></div><div className="modal-actions"><Button variant="secondary" onClick={() => setShowInvite(false)}>Cancel</Button><Button type="submit">Create and invite</Button></div></form></Modal>}
-    {invitation && <Modal title="Invitation created" subtitle="Share this secure link with the member. It expires in three days." onClose={() => setInvitation(null)}><div className="form-stack"><div className="notice notice-green"><CheckCircle2 size={18}/><div><strong>{invitation.name} has been added</strong><p>{invitation.delivery === "email" ? "An invitation email was sent to the member." : "This development token is shown only for local testing."}</p></div></div>{invitation.invite_url && <><label>One time invitation link<input readOnly value={invitation.invite_url}/></label><Button icon={Download} onClick={() => navigator.clipboard?.writeText(invitation.invite_url).then(() => notify("Invitation link copied."))}>Copy invitation link</Button></>}</div></Modal>}
+    {invitation && <Modal title="Invitation created" subtitle="Share this secure link with the member. It expires in three days." onClose={() => setInvitation(null)}><div className="form-stack"><div className="notice notice-green"><CheckCircle2 size={18}/><div><strong>{invitation.name} has been added</strong><p>{invitation.delivery === "email" ? "An invitation email was sent to the member." : "Copy the secure invitation link and share it with the invited member."}</p></div></div>{invitation.invite_url && <><label>One time invitation link<input readOnly value={invitation.invite_url}/></label><Button icon={Download} onClick={() => navigator.clipboard?.writeText(invitation.invite_url).then(() => notify("Invitation link copied."))}>Copy invitation link</Button></>}</div></Modal>}
   </>;
 }
 
@@ -410,7 +457,7 @@ function ReportsPage({ notify }) {
   useEffect(()=>{refresh();},[]);
   const leadingStates=(stateData?.records||[]).slice().sort((a,b)=>b.number_of_shg_enterprises-a.number_of_shg_enterprises).slice(0,10);
   return <><PageHeading eyebrow="ENTERPRISE INTELLIGENCE" title="Reports & insights" description="Measure performance using group records. Keep national context separate from local operating data." action={<Button icon={RefreshCw} variant="secondary" onClick={refresh}>Refresh reports</Button>}/>
-    <section className="panel"><div className="panel-head"><div><h2>Group operating summary</h2><p>Current records in the selected SHG workspace</p></div><Badge tone="warning">Demo data where marked</Badge></div><div className="stat-grid stat-grid-four"><Stat label="Orders" value={summary?.order_count??"—"} icon={ShoppingBag} tone="purple"/><Stat label="Units ordered" value={(summary?.units_ordered??0).toLocaleString("en-IN")} icon={Package} tone="teal"/><Stat label="Units accepted" value={(summary?.units_accepted??0).toLocaleString("en-IN")} icon={CheckCircle2} tone="green"/><Stat label="Earned" value={money(summary?.earned_paise||0)} icon={Wallet} tone="mint"/></div><div className="report-status-list">{Object.entries(summary?.orders_by_status||{}).map(([k,v])=><div key={k}><span>{k.replaceAll("_"," ")}</span><strong>{v}</strong></div>)}</div></section>
+    <section className="panel"><div className="panel-head"><div><h2>Group operating summary</h2><p>Current records in the selected SHG workspace</p></div><Badge tone="green">Current workspace</Badge></div><div className="stat-grid stat-grid-four"><Stat label="Orders" value={summary?.order_count??"—"} icon={ShoppingBag} tone="purple"/><Stat label="Units ordered" value={(summary?.units_ordered??0).toLocaleString("en-IN")} icon={Package} tone="teal"/><Stat label="Units accepted" value={(summary?.units_accepted??0).toLocaleString("en-IN")} icon={CheckCircle2} tone="green"/><Stat label="Earned" value={money(summary?.earned_paise||0)} icon={Wallet} tone="mint"/></div><div className="report-status-list">{Object.entries(summary?.orders_by_status||{}).map(([k,v])=><div key={k}><span>{k.replaceAll("_"," ")}</span><strong>{v}</strong></div>)}</div></section>
     <section className="panel public-context"><div className="panel-head"><div><h2>National SHG programme context</h2><p>Official programme figures. These are not records of this group.</p></div><Badge tone="blue">PUBLIC SOURCES</Badge></div><div className="public-stats">{(publicData?.official_context||[]).map(m=><div className="public-stat" key={m.metric}><small>{m.metric}</small><strong>{m.value}</strong><span>As of {formatDate(m.as_of)}</span><a href={m.url} target="_blank" rel="noreferrer">Source <ArrowUpRight size={12}/></a></div>)}</div>
       <div className="public-state-section"><div className="panel-head"><div><h2>SHG enterprises registered on SHE-LEAPS</h2><p>State and UT distribution from the Ministry annexure · 4 August 2026</p></div><strong className="public-total">{(stateData?.total||0).toLocaleString("en-IN")}</strong></div><div className="table-wrap"><table className="public-state-table"><thead><tr><th>State / Union Territory</th><th>Registered enterprises</th></tr></thead><tbody>{leadingStates.map(r=><tr key={r.state_or_ut}><td>{r.state_or_ut}</td><td>{r.number_of_shg_enterprises.toLocaleString("en-IN")}</td></tr>)}</tbody></table></div><p className="small-note">These are registered enterprises as reported in the SHE-LEAPS annexure. They are not member counts, do not prove that an enterprise is active or order-ready, and are not Sangath customers. <a href={stateData?.source_url} target="_blank" rel="noreferrer">Open Ministry source <ArrowUpRight size={12}/></a></p></div>
       <div className="data-connector-note"><div><strong>Village-level data connector</strong><p>{publicData?.ogd_dataset?.availability || "Checking OGD catalogue…"}</p><small>Dataset: {publicData?.ogd_dataset?.title}</small></div><Badge tone={publicData?.ogd_dataset?.connector_ready?"green":"warning"}>{publicData?.ogd_dataset?.connector_ready?"Configured":"Needs resource access"}</Badge></div><p className="small-note">{publicData?.operational_data}</p></section>
@@ -422,7 +469,7 @@ function SettingsPage({ notify }) {
   return <><PageHeading eyebrow="WORKSPACE CONFIGURATION" title="Settings & data" description="Manage access, integrations and the provenance of every dataset."/><div className="settings-grid"><section className="panel"><div className="panel-head"><div><h2>Data integrations</h2><p>Connect providers only after receiving approved credentials.</p></div><ShieldCheck size={19} className="muted-icon"/></div><div className="integration-row"><div className="integration-icon">BH</div><div><strong>BHASHINI language services</strong><p>Optional text translation. Speech input and playback use supported browser APIs until provider ASR and TTS pipelines are configured.</p><small>Configure BHASHINI_INFERENCE_KEY in backend .env</small></div><Badge tone="warning">Optional</Badge></div><div className="integration-row"><div className="integration-icon integration-blue">OG</div><div><strong>Open Government Data Platform</strong><p>The OGD catalogue lists a village-wise SHG and member count dataset, but the reviewed public metadata does not expose a confirmed download URL or resource ID.</p><small>Configure DATA_GOV_API_KEY and the verified resource identifier.</small></div><Badge tone="warning">Needs access</Badge></div><div className="integration-row"><div className="integration-icon integration-gold">DB</div><div><strong>PostgreSQL + LangGraph checkpoints</strong><p>Durable workflow state for production deployments.</p><small>Configure DATABASE_URL and LANGGRAPH_CHECKPOINT_URL.</small></div><Badge tone="blue">Production</Badge></div></section><section className="panel"><div className="panel-head"><div><h2>Trust and access controls</h2><p>Controls built into the operational workflows</p></div></div><div className="setting-line"><ShieldCheck size={18}/><div><strong>Role based access</strong><p>Members see their own tasks and earnings. Leaders manage group workflows.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><Wallet size={18}/><div><strong>Group approved payouts</strong><p>Settlement quorum is required before payment reconciliation.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><FileCheck2 size={18}/><div><strong>Immutable financial entries</strong><p>Corrections use adjustments and reversals, not edits to past credits.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><WifiOff size={18}/><div><strong>Offline progress sync</strong><p>Idempotent task updates can be queued and replayed after reconnection.</p></div><Badge tone="green">Enabled</Badge></div></section></div></>;
 }
 
-function MemberPortal({ user, language, setLanguage, onLeaderMode, notify, online }) {
+function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, onCreateAccount, notify, online }) {
   const [tasks,setTasks]=useState([]);const [earnings,setEarnings]=useState(null);const [selected,setSelected]=useState(null);const [qty,setQty]=useState(1);const [note,setNote]=useState("");const [showProgress,setShowProgress]=useState(false);const [pendingSync,setPendingSync]=useState(0);const [rejectedSync,setRejectedSync]=useState([]);
   const refresh=()=>Promise.all([api("/tasks/mine"),api("/earnings"),queuedCount(),rejectedMutations()]).then(([t,e,q,r])=>{setTasks(t);setEarnings(e);setPendingSync(q);setRejectedSync(r);}).catch(e=>notify(e.message,"error"));
   useEffect(() => { refresh(); }, [online]);
@@ -461,7 +508,7 @@ function MemberPortal({ user, language, setLanguage, onLeaderMode, notify, onlin
     recognition.start();
   };
   const speak=()=>{const text=`Your total approved earnings are ${Math.round((earnings?.total_earned_paise||0)/100)} rupees. Pending payout is ${Math.round((earnings?.pending_paise||0)/100)} rupees.`;if("speechSynthesis" in window){const utterance=new SpeechSynthesisUtterance(text);utterance.lang=language==="hi"?"hi-IN":language==="kn"?"kn-IN":"en-IN";window.speechSynthesis.speak(utterance);}else notify("Audio playback is not available in this browser.","info");};
-  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><HeartHandshake size={20}/></div><strong>Sangath</strong></div><div className="member-top-actions"><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="avatar">{initials(user.full_name)}</button>{user.demo_mode && <button className="text-link" onClick={onLeaderMode}>Leader view</button>}</div></header>
+  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><HeartHandshake size={20}/></div><strong>Sangath</strong></div><div className="member-top-actions"><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="member-create-account" onClick={onCreateAccount}>Create account</button><button className="member-switch-workspace" onClick={onSwitchWorkspace}>Switch workspace</button><button className="avatar">{initials(user.full_name)}</button><button className="text-link" onClick={onLeaderMode}>Group workspace</button></div></header>
     <div className="member-body"><div className="eyebrow">YOUR WORKSPACE · {online?"CONNECTED":"OFFLINE"}</div><h1>Namaste, {user.full_name.split(" ")[0]} Ji!</h1><p className="member-subtitle">Here is your work for today.</p>
       {pendingSync>0&&<div className="notice notice-purple"><RefreshCw size={17}/><div><strong>{pendingSync} update(s) saved on this phone</strong><p>They will synchronise automatically when the connection returns.</p></div></div>}
       {rejectedSync.length>0&&<div className="notice notice-amber"><AlertTriangle size={17}/><div><strong>{rejectedSync.length} offline update(s) need review</strong><p>They were not added to the official work record. Speak with your group leader and confirm the correct quantity before clearing each local record.</p><div className="rejected-sync-list">{rejectedSync.map(row=><div key={row.mutation_id}><span>{row.rejection_reason || "Needs review"}</span><Button size="sm" variant="secondary" onClick={()=>clearReviewedMutation(row.id)}>Clear after review</Button></div>)}</div></div></div>}

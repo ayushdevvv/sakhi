@@ -9,7 +9,7 @@ export async function queueMutation(mutation) {
     ...mutation,
     mutation_id: mutation.mutation_id || crypto.randomUUID(),
     status: "pending",
-    demo_role: localStorage.getItem("sangath_demo_role") || "leader",
+    demo_role: localStorage.getItem("sangath_workspace_role") || "leader",
     created_at: new Date().toISOString(),
   };
   await db.mutations.put(row);
@@ -36,12 +36,12 @@ export async function flushOfflineQueue() {
   if (!navigator.onLine) return { sent: 0, pending: await queuedCount() };
   const pending = await pendingMutations();
   if (!pending.length) return { sent: 0, pending: 0 };
-  // Replay each local-demo actor's mutations under the same demo role that
+  // Replay each workspace actor's mutations under the same demo role that
   // created them. This prevents a role switch from replaying a member update
   // with the leader identity (or vice versa).
   const groups = new Map();
   for (const row of pending) {
-    const role = row.demo_role || localStorage.getItem("sangath_demo_role") || "leader";
+    const role = row.demo_role || localStorage.getItem("sangath_workspace_role") || "leader";
     groups.set(role, [...(groups.get(role) || []), row]);
   }
   const allResults = [];

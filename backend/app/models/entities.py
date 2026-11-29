@@ -341,3 +341,18 @@ class StoredFile(Base):
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+
+class OnboardingRequest(Base):
+    __tablename__ = "onboarding_requests"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    phone: Mapped[str | None] = mapped_column(String(24))
+    requested_role: Mapped[str] = mapped_column(String(32), nullable=False)
+    organization_name: Mapped[str | None] = mapped_column(String(180))
+    group_name: Mapped[str | None] = mapped_column(String(180))
+    state: Mapped[str | None] = mapped_column(String(100))
+    district: Mapped[str | None] = mapped_column(String(100))
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

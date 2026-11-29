@@ -46,7 +46,7 @@ if (-not (Test-Path $FrontendEnv)) {
     $FrontendConfig = Get-Content $FrontendEnv -Raw
     if ($FrontendConfig -notmatch '(?m)^VITE_DEMO_MODE=') {
         Add-Content -Path $FrontendEnv -Value "`nVITE_DEMO_MODE=true" -Encoding UTF8
-        Write-Host "Enabled the no-login local preview in frontend/.env." -ForegroundColor Green
+        Write-Host "Enabled direct role entry for local development in frontend/.env." -ForegroundColor Green
     }
 }
 

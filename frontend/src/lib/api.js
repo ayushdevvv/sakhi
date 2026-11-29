@@ -10,7 +10,7 @@ export async function api(path, options = {}) {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   else if (import.meta.env.VITE_DEMO_MODE === "true") {
-    headers["X-Sangath-Demo-Role"] = demoRole || localStorage.getItem("sangath_demo_role") || "leader";
+    headers["X-Sangath-Demo-Role"] = demoRole || localStorage.getItem("sangath_workspace_role") || "leader";
   }
   const response = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers });
   const contentType = response.headers.get("content-type") || "";

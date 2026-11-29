@@ -141,3 +141,15 @@ class MemberInvite(BaseModel):
 class AcceptInvite(BaseModel):
     token: str = Field(min_length=20, max_length=200)
     password: str = Field(min_length=12, max_length=128)
+
+
+class OnboardingRequestCreate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=160)
+    email: EmailStr
+    phone: str | None = Field(default=None, max_length=24)
+    requested_role: str = Field(pattern="^(leader|member|buyer|federation)$")
+    organization_name: str | None = Field(default=None, max_length=180)
+    group_name: str | None = Field(default=None, max_length=180)
+    state: str | None = Field(default=None, max_length=100)
+    district: str | None = Field(default=None, max_length=100)
+    message: str | None = Field(default=None, max_length=1000)

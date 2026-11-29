@@ -1,8 +1,8 @@
 import React from "react";
 import {
   LayoutDashboard, ShoppingBag, Users, WandSparkles, Siren, ClipboardCheck,
-  Wallet, Package, ChartNoAxesCombined, Settings, Languages, ChevronRight,
-  HeartHandshake, Leaf, CircleHelp
+  Wallet, Package, ChartNoAxesCombined, Settings, ChevronRight,
+  HeartHandshake, Leaf, ArrowLeftRight
 } from "lucide-react";
 
 const items = [
@@ -19,7 +19,7 @@ const items = [
   { key: "settings", label: "Settings & data", icon: Settings, section: "ADMINISTRATION" },
 ];
 
-export default function Sidebar({ active, onNavigate, user, onMemberMode }) {
+export default function Sidebar({ active, onNavigate, user, onSwitchWorkspace }) {
   return <aside className="sidebar">
     <div className="brand-lockup">
       <div className="brand-mark"><HeartHandshake size={22} strokeWidth={2.2}/></div>
@@ -28,7 +28,7 @@ export default function Sidebar({ active, onNavigate, user, onMemberMode }) {
     </div>
     <div className="workspace-switch">
       <div className="workspace-icon"><Leaf size={17}/></div>
-      <div className="workspace-copy"><small>WORKSPACE</small><strong>Udaan Mahila SHG</strong></div>
+      <div className="workspace-copy"><small>YOUR GROUP</small><strong>Udaan Mahila SHG</strong></div>
       <ChevronRight size={15}/>
     </div>
     <nav className="nav-list">
@@ -41,9 +41,8 @@ export default function Sidebar({ active, onNavigate, user, onMemberMode }) {
       </React.Fragment>)}
     </nav>
     <div className="sidebar-bottom">
-      <div className="demo-card"><div className="demo-spark"><WandSparkles size={18}/></div><div><strong>{user?.demo_mode ? "Demo workspace" : "Live workspace"}</strong><small>{user?.demo_mode ? "Synthetic sample records" : "Group operations"}</small></div><span className="demo-dot"/></div>
-      {user?.demo_mode && <button className="member-switch" onClick={onMemberMode}><Users size={17}/><span>Preview member experience</span><ChevronRight size={16}/></button>}
-      <div className="sidebar-user"><div className="avatar avatar-dark">{user?.full_name?.split(" ").map(x=>x[0]).slice(0,2).join("") || "US"}</div><div className="user-copy"><strong>{user?.full_name || "Group leader"}</strong><small>{user?.demo_mode ? "Demo identity · no sign in" : (user?.role?.replaceAll("_", " ") || "Leader")}</small></div></div>
+      <button className="workspace-return-button" onClick={onSwitchWorkspace}><ArrowLeftRight size={16}/><span>Switch workspace</span><ChevronRight size={15}/></button>
+      <div className="sidebar-user"><div className="avatar avatar-dark">{user?.full_name?.split(" ").map(x=>x[0]).slice(0,2).join("") || "US"}</div><div className="user-copy"><strong>{user?.full_name || "Group leader"}</strong><small>{user?.role?.replaceAll("_", " ") || "Leader"}</small></div></div>
     </div>
   </aside>;
 }

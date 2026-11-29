@@ -22,13 +22,13 @@ from app.db.base import Base
 from app.models.entities import (
     Organization, SHGGroup, User, MemberProfile, ProductTemplate, Buyer, Order,
     ProductionTask, TaskEvent, InventoryItem, InventoryMovement, QCInspection,
-    LedgerEntry, Settlement, SettlementLine, Approval, AuditEvent, AgentRun, SyncMutation, Invitation, StoredFile,
+    LedgerEntry, Settlement, SettlementLine, Approval, AuditEvent, AgentRun, SyncMutation, Invitation, StoredFile, OnboardingRequest,
 )
 from app.schemas.api import (
     LoginRequest, TokenResponse, MemberCreate, MemberUpdate, TemplateCreate,
     OrderCreate, CostingRequest, ProgressUpdate, InspectionCreate, InspectionReview,
     SettlementApproval, PaymentConfirmation, AgentRunRequest, VoiceCommandRequest,
-    SyncMutationIn, InventoryMovementIn, BuyerCreate, MemberInvite, AcceptInvite,
+    SyncMutationIn, InventoryMovementIn, BuyerCreate, MemberInvite, AcceptInvite, OnboardingRequestCreate,
 )
 from app.services.business import calculate_costing, generate_fair_allocation, calculate_rescue_plan, money_rupees
 from app.services.audit import audit
@@ -109,14 +109,38 @@ def send_invitation_email(recipient: str, name: str, invite_url: str) -> None:
         server.send_message(message)
 
 
+def ensure_role_workspaces(db: Session, organization_id: str, group_id: str):
+    """Keep the four direct-entry workspaces available in a local installation."""
+    buyer = db.scalar(select(Buyer).where(Buyer.organization_id == organization_id, Buyer.name == "Aarohan Retail"))
+    if not buyer:
+        buyer = Buyer(organization_id=organization_id, name="Aarohan Retail", contact_name="Purchasing Desk",
+                      email="buyer@aarohanretail.invalid", verified=False)
+        db.add(buyer)
+        db.flush()
+    else:
+        buyer.email = "buyer@aarohanretail.invalid"
+
+    extra_accounts = [
+        ("buyer@aarohanretail.invalid", "Aarohan Retail", "buyer", "en"),
+        ("federation@udaan.invalid", "Udaan Federation Coordinator", "federation_admin", "hi"),
+    ]
+    for email, name, role, language in extra_accounts:
+        account = db.scalar(select(User).where(User.email == email))
+        if not account:
+            db.add(User(organization_id=organization_id, group_id=group_id, email=email, full_name=name,
+                        role=role, preferred_language=language, password_hash=hash_password(secrets.token_urlsafe(32))))
+    db.commit()
+
+
 def seed_demo_data(db: Session):
     existing = db.scalar(select(User).where(User.email == "leader@sangath.demo"))
     if existing:
+        ensure_role_workspaces(db, existing.organization_id, existing.group_id)
         return
-    org = Organization(name="Sangath Demonstration Federation", kind="federation", state="Uttar Pradesh", district="Barabanki")
+    org = Organization(name="Udaan Federation", kind="federation", state="Uttar Pradesh", district="Barabanki")
     db.add(org)
     db.flush()
-    group = SHGGroup(organization_id=org.id, name="Udaan Mahila Self Help Group", village="Demo Village", block="Demo Block", district="Barabanki", state="Uttar Pradesh", member_count=12, approval_quorum=2)
+    group = SHGGroup(organization_id=org.id, name="Udaan Mahila Self Help Group", village="Udaan Village", block="Udaan Block", district="Barabanki", state="Uttar Pradesh", member_count=12, approval_quorum=2)
     db.add(group)
     db.flush()
     users: list[User] = []
@@ -171,9 +195,11 @@ def seed_demo_data(db: Session):
                                      materials=[{"name": "Cotton base", "quantity_per_unit": 0.2, "unit": "metre"}],
                                      qc_checks=[{"name": "Pattern alignment", "stage": "embroidery"}, {"name": "Stitch finish", "stage": "finishing"}], instructions={})
     db.add_all([template, pouch_template])
-    buyer = Buyer(organization_id=org.id, name="Aarohan Retail", contact_name="Purchasing Desk", email="buying@example.invalid", verified=False)
+    buyer = Buyer(organization_id=org.id, name="Aarohan Retail", contact_name="Purchasing Desk", email="buyer@aarohanretail.invalid", verified=False)
     db.add(buyer)
     db.flush()
+    db.add(User(organization_id=org.id, group_id=group.id, email="buyer@aarohanretail.invalid", full_name="Aarohan Retail", role="buyer", preferred_language="en", password_hash=hash_password(secrets.token_urlsafe(32))))
+    db.add(User(organization_id=org.id, group_id=group.id, email="federation@udaan.invalid", full_name="Udaan Federation Coordinator", role="federation_admin", preferred_language="hi", password_hash=hash_password(secrets.token_urlsafe(32))))
     order = Order(organization_id=org.id, group_id=group.id, buyer_id=buyer.id, template_id=template.id,
                   order_code="ORD-2401", product_name="Handmade cloth bags", category="textile", quantity=500, unit="bags",
                   deadline=datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc), status="in_production",
@@ -246,22 +272,100 @@ def health():
 
 @app.get(settings.api_v1_prefix + "/demo/session")
 def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_db)):
-    """Return a seeded demo identity without login; disabled outside demo mode."""
+    """Return a seeded local workspace identity; disabled outside local development."""
     if not (settings.demo_mode and settings.environment.lower() == "development"):
-        raise HTTPException(status_code=404, detail="Demo workspace is disabled")
+        raise HTTPException(status_code=404, detail="Direct workspace entry is disabled")
     demo_accounts = {
         "leader": "leader@sangath.demo",
         "treasurer": "treasurer@sangath.demo",
         "member": "member@sangath.demo",
         "inspector": "inspector@sangath.demo",
+        "buyer": "buyer@aarohanretail.invalid",
+        "federation": "federation@udaan.invalid",
     }
     email = demo_accounts.get(role.strip().lower())
     if not email:
-        raise HTTPException(status_code=400, detail="Unsupported demo role")
+        raise HTTPException(status_code=400, detail="Unsupported workspace role")
     user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
     if not user:
-        raise HTTPException(status_code=503, detail="Demo workspace is not seeded. Restart the API with SEED_DEMO=true.")
+        raise HTTPException(status_code=503, detail="Workspace data is not initialised. Restart the API with SEED_DEMO=true.")
     return model_dict_user(user)
+
+
+@app.post(settings.api_v1_prefix + "/onboarding/requests", status_code=201)
+def create_onboarding_request(payload: OnboardingRequestCreate, db: Session = Depends(get_db)):
+    """Collect an account request; an authorised coordinator activates access later."""
+    email = str(payload.email).lower()
+    recent = db.scalar(select(OnboardingRequest).where(
+        OnboardingRequest.email == email,
+        OnboardingRequest.status == "pending",
+        OnboardingRequest.created_at >= now_utc() - timedelta(hours=24),
+    ))
+    if recent:
+        raise HTTPException(429, "An account request for this email is already awaiting review.")
+    request = OnboardingRequest(
+        full_name=payload.full_name.strip(), email=email, phone=payload.phone,
+        requested_role=payload.requested_role, organization_name=payload.organization_name,
+        group_name=payload.group_name, state=payload.state, district=payload.district,
+        message=payload.message, status="pending",
+    )
+    db.add(request)
+    db.commit()
+    return {"id": request.id, "status": request.status,
+            "message": "Your request has been received. A Sangath coordinator will contact you."}
+
+
+@app.get(settings.api_v1_prefix + "/buyer/workspace")
+def buyer_workspace(db: Session = Depends(get_db), user: User = Depends(require_roles("buyer"))):
+    buyer = db.scalar(select(Buyer).where(Buyer.email == user.email))
+    if not buyer:
+        raise HTTPException(404, "Buyer workspace not found")
+    orders = db.scalars(select(Order).where(Order.buyer_id == buyer.id).order_by(desc(Order.created_at))).all()
+    rows = []
+    active_count = 0
+    delivered_count = 0
+    total_units = 0
+    for order in orders:
+        tasks = db.scalars(select(ProductionTask).where(ProductionTask.order_id == order.id)).all()
+        stage_totals: dict[str, int] = defaultdict(int)
+        for task in tasks:
+            stage_totals[task.operation] += task.accepted_quantity
+        completion = min(100, round(min(stage_totals.values()) / max(1, order.quantity) * 100)) if stage_totals else 0
+        if order.status in ("accepted", "in_production", "quality_review", "ready_for_dispatch"):
+            active_count += 1
+        if order.status == "delivered":
+            delivered_count += 1
+        total_units += order.quantity
+        rows.append({"id": order.id, "order_code": order.order_code, "product_name": order.product_name,
+                     "category": order.category, "quantity": order.quantity, "unit": order.unit,
+                     "deadline": order.deadline.isoformat() if order.deadline else None,
+                     "status": order.status, "completion_pct": completion})
+    return {"buyer": {"name": buyer.name, "verified": buyer.verified},
+            "summary": {"orders": len(orders), "active_orders": active_count,
+                        "delivered_orders": delivered_count, "units_ordered": total_units},
+            "orders": rows}
+
+
+@app.get(settings.api_v1_prefix + "/federation/workspace")
+def federation_workspace(db: Session = Depends(get_db), user: User = Depends(require_roles("federation_admin"))):
+    groups = db.scalars(select(SHGGroup).where(SHGGroup.organization_id == user.organization_id).order_by(SHGGroup.name)).all()
+    rows = []
+    totals = {"groups": len(groups), "members": 0, "orders": 0, "active_orders": 0, "units_ordered": 0}
+    for group in groups:
+        member_count = db.scalar(select(func.count(MemberProfile.id)).where(MemberProfile.group_id == group.id)) or 0
+        orders = db.scalars(select(Order).where(Order.group_id == group.id)).all()
+        active = sum(1 for order in orders if order.status in ("accepted", "in_production", "quality_review", "ready_for_dispatch"))
+        units = sum(order.quantity for order in orders)
+        rows.append({"id": group.id, "name": group.name, "village": group.village,
+                     "district": group.district, "state": group.state,
+                     "members": member_count, "orders": len(orders), "active_orders": active,
+                     "units_ordered": units})
+        totals["members"] += member_count
+        totals["orders"] += len(orders)
+        totals["active_orders"] += active
+        totals["units_ordered"] += units
+    return {"federation": "Udaan Federation", "summary": totals, "groups": rows,
+            "scope": "Aggregated group-level information only"}
 
 
 @app.get("/health/ready")

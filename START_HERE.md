@@ -1,6 +1,6 @@
 # Start Sangath (Windows, no Docker)
 
-Sangath is a production-oriented beta foundation for Tech4Bharat 2026, Problem Statement 8.1. Start with the synthetic demo workspace; do not enter real member or earnings data until the production release gates and field consent process are complete.
+Sangath is a React JSX + FastAPI application for women's SHG order fulfilment, production coordination and transparent earnings. The local application opens on a public landing page with four direct workspace choices.
 
 ## 1. Install prerequisites
 
@@ -17,31 +17,67 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\setup_windows.ps1
 ```
 
-This creates `.venv`, installs backend and frontend dependencies, and creates local development environment files. It does not use Docker.
+This creates `.venv`, installs backend and frontend dependencies, and creates local environment files. It does not use Docker.
 
-## 3. Run both apps
+## 3. Run both applications
 
 ```powershell
 .\scripts\run_all.ps1
 ```
 
-The default local build has **no login or OTP screen**. It opens directly to the group overview using a clearly labelled synthetic demo workspace.
-
 Open:
 
-- Frontend: http://localhost:5173
-- Backend health: http://127.0.0.1:8000/health
-- Development API docs: http://127.0.0.1:8000/docs
+- Web app: http://localhost:5173
+- API health: http://127.0.0.1:8000/health
+- API docs: http://127.0.0.1:8000/docs
 
-## 4. Switch between the leader and member experiences
+## 4. Choose a workspace
 
-- The app opens as the seeded group leader on the Overview page.
-- In the left sidebar, choose **Preview member experience** to open the member app directly.
-- Choose **Leader view** in the member header to return to the group workspace.
-- The same synthetic group and member records are used across both views.
+The first page is the Sangath landing page. Choose one of the four roles and the application opens that workspace directly:
 
-This no-login mode is only for local development (`ENVIRONMENT=development`, `DEMO_MODE=true`, `VITE_DEMO_MODE=true`). It uses a fixed demo role header, not real authentication. Never expose it publicly or enter real personal or financial data.
+- **SHG Leader:** orders, members, allocation, production, quality, earnings and group operations.
+- **SHG Member:** assigned work, progress updates and personal earnings.
+- **Buyer:** submitted orders, production progress and delivery status.
+- **Federation / NGO:** aggregate group and enterprise activity.
 
-## Before using real SHG data
+Inside each workspace, **Create account** opens the account request form. Submitting the form records a pending onboarding request. It does not create an active account automatically; an authorised coordinator must verify the person and group before issuing access.
 
-Read `docs/PRODUCTION_READINESS.md`, `docs/SECURITY.md`, `docs/DATA_PROVENANCE.md`, `docs/FIELD_PILOT.md` and `docs/DEPLOYMENT.md`. The project is not a certified banking or payroll service. No live LokOS, SHE-LEAPS, eSaras, GeM, ONDC, bank, UPI or data.gov.in village-resource credentials are bundled. Partner access, security review, PostgreSQL deployment, durable LangGraph checkpoints, privacy/consent procedures and field validation are required before a real pilot.
+Use **Switch workspace** to return to the landing page and select another role.
+
+## 5. Local access mode and security
+
+For a quick local walkthrough, the default frontend config sets `VITE_DEMO_MODE=true`. This provides direct role entry against seeded local records. It is a development convenience, not authentication. Keep `ENVIRONMENT=development`, `DEMO_MODE=true` and `SEED_DEMO=true` only on a private local machine. Never expose the local no-login mode to the public internet or enter real member, buyer or financial data into it.
+
+For a real deployment, set `VITE_DEMO_MODE=false`, `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, use PostgreSQL, set a unique secret, enable durable LangGraph checkpoints and use the authenticated invitation and sign-in flow. Production startup refuses the local no-login mode. See `docs/DEPLOYMENT.md` and `docs/SECURITY.md`.
+
+## 6. Data and integration boundaries
+
+Sangath separates public programme context, synthetic local records and real participating-group records:
+
+- Public programme statistics are sourced and dated in `docs/DATA_PROVENANCE.md`.
+- The preloaded group, member, buyer, order, inventory, task and earnings records are synthetic local workspace records.
+- Real member identities, skills, availability, work and earnings must only be entered after field consent, privacy notices, access controls and an approved deployment are in place.
+
+No live LokOS, SHE-LEAPS, eSaras, GeM, ONDC, bank, UPI or BHASHINI partner credentials are bundled. Integrations require approved access and partner agreements. The OGD village dataset connector remains disabled until its resource identifier and schema are verified.
+
+## 7. Tests and build
+
+Backend tests:
+
+```powershell
+cd backend
+..\.venv\Scripts\python.exe -m pytest -q
+```
+
+Frontend production bundle:
+
+```powershell
+cd ..\frontend
+npm run build
+```
+
+The package includes test and build notes in `docs/BUILD_VALIDATION.md`. Install dependencies from a network-enabled machine before running the frontend build.
+
+## Team
+
+Mandeep Singh · Ayush Dixit · Jitenshi Gautam · Palak Singh

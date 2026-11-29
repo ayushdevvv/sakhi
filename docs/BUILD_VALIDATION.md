@@ -1,28 +1,28 @@
 # Build Validation Record
 
-This record distinguishes checks actually completed in the build environment from checks that still require a network-enabled team environment or a real pilot.
+This record separates checks completed in the isolated build environment from checks that still require package registry access, a fully installed dependency set or a real field pilot.
 
-## Completed in the build environment
+## Completed in this build
 
-- Python `compileall` across backend application modules, backend tests and scripts.
-- Backend test suite: 12 passed, 2 skipped in the isolated build container. Deterministic business-service tests cover costing in integer paise, shared capacity constraints, leader-verified skill eligibility and other business invariants. Public-data tests reconcile the State/UT dataset.
-- Public data integrity tests for the 34 State/UT SHE-LEAPS records and their 1,122,871 aggregate total.
-- CSV and JSON public dataset reconciliation. The CSV includes 34 State/UT rows plus a total row; the JSON API payload contains 34 State/UT rows and a separately calculated total.
-- Alembic migration smoke test against a fresh SQLite database.
-- FastAPI smoke checks passed using test-only stubs for `pwdlib` and LangGraph because those packages are unavailable in the isolated build container. In local demo mode, `/demo/session?role=leader` and the leader dashboard work without a bearer token; `X-Sangath-Demo-Role: member` resolves the member task view, while a member is correctly denied the leader dashboard. With `DEMO_MODE=false`, the demo session endpoint returns 404 and protected dashboard routes return 401. The API has 52 registered routes after adding the demo-session endpoint.
-- Frontend App, API client, offline queue and Sidebar `.js` / `.jsx` files passed TypeScript parser syntax checks after the no-login change. This is a syntax check only, not a Vite production bundle.
-- SQLite date normalization was corrected after the route smoke test exposed a naive/aware datetime subtraction issue.
+- Python `compileall` across the backend application and migrations.
+- Backend tests: **12 passed, 2 skipped**. The skipped tests require `langgraph` and `pwdlib`, which are not installed in this environment.
+- SQLite metadata smoke test: **22 tables** created, including `onboarding_requests`.
+- TypeScript compiler JSX/parser validation for `App.jsx`, the landing page, account modal, role portals, navigation components, API client and offline queue.
+- PostCSS parse of the complete stylesheet.
+- Static visual review of the landing layout at desktop dimensions.
+- Windows setup script and run commands reviewed for the no-Docker local workflow.
 
-## Not completed here
+## Not completed in this build
 
-- Full install of `backend/requirements.txt` and a full LangGraph integration test. The build container did not have `pwdlib` or `langgraph` installed and package registry access was unavailable; two tests remain skipped until these dependencies are installed.
-- `npm install` and `vite build`. The npm install attempt timed out in the build container. Run the provided setup script on a network-enabled machine and then execute `npm run build`; the TypeScript JSX parser check does not replace this.
-- Production deployment validation against PostgreSQL, durable LangGraph Postgres checkpoints, object storage, TLS, reverse proxy, email provider and backups.
-- BHASHINI server-side voice pipeline validation. Provider keys and pipeline IDs are not bundled.
-- data.gov.in village-level API validation. The OGD catalogue reviewed did not expose a verified resource ID/download URL. The connector remains disabled until the team confirms it.
-- Official LokOS, SHE-LEAPS, eSaras, GeM, ONDC and payment integrations. No credentials or authorised integration contracts were provided.
-- Field validation with SHG leaders and members. The seeded group and all operating records are synthetic demo data.
+- `npm install` and `vite build`. The registry request failed with DNS `EAI_AGAIN`; package dependencies could not be fetched. The JSX parser check is not a substitute for a Vite production bundle.
+- Full FastAPI application import and TestClient route smoke tests. The isolated environment lacks `pwdlib`; install `backend/requirements.txt` before exercising the application routes and password/security tests.
+- LangGraph provider integration tests and durable checkpoint validation. The `langgraph` package and production checkpoint service are not available here.
+- Production deployment against PostgreSQL, durable LangGraph Postgres checkpoints, object storage, TLS, reverse proxy, SMTP and backup/restore.
+- BHASHINI speech pipeline validation. Provider keys and pipeline identifiers are not bundled.
+- data.gov.in village-level API validation. The connector stays disabled until the team verifies the resource ID and schema.
+- Official LokOS, SHE-LEAPS, eSaras, GeM, ONDC and banking/payment integrations. Credentials and partner authorisations were not provided.
+- Field validation with SHG leaders and members. Local group, member, order, inventory, task and earnings records are synthetic and must not be represented as field results.
 
 ## Release position
 
-The ZIP is a production-oriented beta foundation with security and operational guardrails. It is **not a production-certified deployment** and must not be used for real payroll, banking or sensitive member data until the release checklist, security review, integration approvals and field pilot are completed.
+The repository is a production-oriented beta foundation, not a production-certified service. Before using real member, buyer or financial information, install and test all dependencies, complete the frontend build, configure PostgreSQL and durable agent checkpoints, perform a security/privacy review, verify partner integrations and run a consent-based SHG field pilot. Do not use the local no-login access mode on a public deployment.
