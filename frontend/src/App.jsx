@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
-import LandingPage from "./components/LandingPage.jsx";
+import LandingPage, { DemoWorkspaceCards } from "./components/LandingPage.jsx";
 import CreateAccountModal from "./components/CreateAccountModal.jsx";
 import AgentStudioPage from "./components/AgentStudioPage.jsx";
 import CommunityPage from "./components/CommunityPage.jsx";
@@ -51,6 +51,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [loginLoading, setLoginLoading] = useState(false);
+  const [demoLoadingRole, setDemoLoadingRole] = useState(null);
   const [checking, setChecking] = useState(true);
   const [memberMode, setMemberMode] = useState(false);
   const [workspaceStarted, setWorkspaceStarted] = useState(false);
@@ -100,6 +101,27 @@ export default function App() {
       window.history.pushState({}, "", workspacePath(result.user.role));
     } catch (error) { notify(error.message, "error"); }
     finally { setLoginLoading(false); }
+  };
+
+  const loginDemo = async role => {
+    const allowedRoles = ["leader", "member"];
+    const nextRole = allowedRoles.includes(role) ? role : "leader";
+    setDemoLoadingRole(nextRole);
+    try {
+      const result = await api("/auth/demo-login", { method: "POST", body: JSON.stringify({ role: nextRole }) });
+      setToken(result.access_token);
+      setTokenState(result.access_token);
+      setUser(result.user);
+      setLanguage(result.user.preferred_language || "en");
+      localStorage.setItem("sakhisarthi_language", result.user.preferred_language || "en");
+      setMemberMode(result.user.role === "member");
+      setWorkspaceStarted(true);
+      setActive(result.user.role === "member" ? "member" : "overview");
+      window.history.pushState({}, "", workspacePath(result.user.role));
+      notify(`Sample ${nextRole} workspace opened. You are viewing synthetic demo data.`, "success");
+    } catch (error) {
+      notify(error.message || "Sample workspace is not enabled on this deployment yet.", "error");
+    } finally { setDemoLoadingRole(null); }
   };
 
   const registered = result => {
@@ -315,9 +337,9 @@ export default function App() {
     const currentRoute = parseAppRoute(window.location.pathname);
     const isInvitation = new URLSearchParams(window.location.search).has("invite");
     if (currentRoute.kind === "signin" || isInvitation) {
-      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify} onCreateAccount={createAccountButton} theme={theme} setTheme={setTheme}/>;
+      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify} onCreateAccount={createAccountButton} onDemoLogin={loginDemo} demoLoadingRole={demoLoadingRole} theme={theme} setTheme={setTheme}/>;
     } else {
-      content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError} directEntry={DIRECT_ROLE_ENTRY} language={language} setLanguage={changeLanguage} theme={theme} setTheme={setTheme}/>;
+      content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError} directEntry={DIRECT_ROLE_ENTRY} language={language} setLanguage={changeLanguage} theme={theme} setTheme={setTheme} onDemoLogin={loginDemo} demoLoadingRole={demoLoadingRole}/>;
     }
   } else if (user?.role === "buyer") {
     content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} theme={theme} setTheme={setTheme}/>;
@@ -341,7 +363,7 @@ export default function App() {
           {active === "suppliers" && <SuppliersPage notify={notify}/>}
           {active === "quality" && <QualityPage notify={notify}/>}
           {active === "earnings" && <EarningsPage notify={notify} user={user}/>}
-          {active === "community" && <CommunityPage user={user} notify={notify} onBack={() => navigateSection("overview")}/>}
+          {active === "community" && <CommunityPage user={user} notify={notify} onBack={() => navigateSection("overview")} theme={theme}/>}
           {active === "reports" && <ReportsPage notify={notify}/>}
           {active === "intelligence" && <AgentStudioPage notify={notify}/>}
           {active === "order-intelligence" && <AgentStudioPage notify={notify} initialWorkflow="order_intake"/>}
@@ -571,7 +593,7 @@ function WorkspaceConnectionScreen({ role, error, onRetry, onBack, retrying }) {
   </main>;
 }
 
-function LoginScreen({ onLogin, loading, notify, onCreateAccount, theme = "light", setTheme }) {
+function LoginScreen({ onLogin, loading, notify, onCreateAccount, onDemoLogin, demoLoadingRole, theme = "light", setTheme }) {
   const inviteToken = new URLSearchParams(window.location.search).get("invite");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -603,7 +625,7 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount, theme = "light
         <p className="small-note">This one time invitation expires after three days. Do not forward the link.</p>
       </> : <><div className="login-form-top"><div className="eyebrow">WELCOME</div><h2>Sign in to SakhiSarthi</h2><p>Access your group's production workspace.</p></div>
         <form onSubmit={e=>{e.preventDefault();onLogin(email,password);}} className="form-stack"><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><Button type="submit" disabled={loading}>{loading ? <><span className="button-spinner"/> Signing in…</> : <>Continue to workspace<ArrowRight size={16}/></>}</Button></form>
-        <p className="login-signup-prompt">New to SakhiSarthi? <button type="button" onClick={onCreateAccount}>Create an account</button></p>
+        <p className="login-signup-prompt">New to SakhiSarthi? <button type="button" onClick={onCreateAccount}>Create an account</button></p><DemoWorkspaceCards onEnter={onDemoLogin} loadingRole={demoLoadingRole}/>
       </>}
     </div></div>
   </div>;
@@ -1184,17 +1206,48 @@ function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorks
   };
   const speak=async()=>{if(!earnings)return;if(language==="kn"){notify("Kannada earnings are available as text. Voice playback is available in Hindi and English.","info");return;}const earned=Math.round((earnings.total_earned_paise||0)/100);const pending=Math.round((earnings.pending_paise||0)/100);const text=language==="hi"?`आपकी कुल स्वीकृत कमाई ${earned} रुपये है। बाकी भुगतान ${pending} रुपये है।`:`Your total approved earnings are ${earned} rupees. Pending payout is ${pending} rupees.`;try{await playAwsSpeech(text,language==="hi"?"hi-IN":"en-IN");}catch{notify("Spoken earnings are unavailable right now. Your earnings statement is still available as text.","info");}};
   useEffect(()=>()=>{try{memberAudioRef.current?.stop();memberAudioRef.current?.stream?.getTracks().forEach(track=>track.stop());}catch{/* already stopped */}},[]);
-  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong></div><div className="member-top-actions"><button type="button" className="theme-toggle-button" onClick={()=>setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={18}/> : <Moon size={18}/>}<span>{theme === "dark" ? "Light" : "Dark"}</span></button><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar">{initials(user.full_name)}</button></div></header>
-    <div className="member-body" id="member-home"><div className="eyebrow">{copy.workspace} · {online?copy.connected:copy.offline}</div><h1>{copy.greeting}, {user.full_name.split(" ")[0]}!</h1><p className="member-subtitle">{copy.subtitle}</p>
+  if (memberSection === "community") return <CommunityPage user={user} notify={notify} onBack={() => setMemberSection("home")} theme={theme}/>;
+  return <div className="member-portal" data-theme={theme}><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong><small>MEMBER WORKSPACE</small></div><div className="member-top-actions"><button type="button" className="theme-toggle-button" onClick={()=>setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={18}/> : <Moon size={18}/>}<span>{theme === "dark" ? "Light" : "Dark"}</span></button><label className="member-language-control"><Languages size={15}/><select value={language} onChange={e=>updateLanguage(e.target.value)} aria-label="Choose language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><ChevronDown size={13}/></label><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar" aria-label={user.full_name}>{initials(user.full_name)}</button></div></header>
+    <div className="member-workspace-layout">
+      <aside className="member-primary-nav" aria-label="Member workspace navigation">
+        <div className="member-nav-label">MY WORKSPACE</div>
+        <button className={memberSection === "home" ? "active" : ""} onClick={() => setMemberSection("home")}><LayoutDashboard size={18}/><span>Overview</span></button>
+        <button className={memberSection === "work" ? "active" : ""} onClick={() => setMemberSection("work")}><ShoppingBag size={18}/><span>My work</span><i>{tasks.length}</i></button>
+        <button className={memberSection === "passbook" ? "active" : ""} onClick={() => setMemberSection("passbook")}><Wallet size={18}/><span>My passbook</span></button>
+        <button className={memberSection === "community" ? "active" : ""} onClick={() => setMemberSection("community")}><UsersRound size={18}/><span>Join community</span></button>
+        <div className="member-nav-spacer"/>
+        <div className="member-nav-account"><span className="avatar">{initials(user.full_name)}</span><div><strong>{user.full_name}</strong><small>Member account</small></div></div>
+      </aside>
+      <main className="member-main-area">
+    <div className="member-body" id="member-home" data-section={memberSection}>
+      {memberSection === "home" && <>
+      <div className="member-page-intro"><div className="eyebrow">{copy.workspace} · {online?copy.connected:copy.offline}</div><h1>{copy.greeting}, {user.full_name.split(" ")[0]}!</h1><p className="member-subtitle">{copy.subtitle}</p></div>
       {availabilityProfile && (!availabilityProfile.capacity_per_day || !availabilityProfile.available_hours_per_day) ? <form className="member-availability-setup" onSubmit={saveCapacityProfile}><div><strong>{language === "hi" ? "अपनी काम की क्षमता बताएँ" : language === "kn" ? "ನಿಮ್ಮ ಕೆಲಸದ ಸಾಮರ್ಥ್ಯ ತಿಳಿಸಿ" : "Set your work capacity"}</strong><p>{language === "hi" ? "इससे समूह प्रमुख आपके लिए उचित काम चुन सकती हैं।" : language === "kn" ? "ಇದರಿಂದ ಗುಂಪಿನ ನಾಯಕಿ ನಿಮಗೆ ಸೂಕ್ತ ಕೆಲಸ ಹಂಚಬಹುದು." : "This helps your group leader plan suitable work for you."}</p></div><label>{language === "hi" ? "प्रतिदिन इकाइयाँ" : language === "kn" ? "ದಿನದ ಘಟಕಗಳು" : "Units per day"}<input type="number" min="1" max="500" value={capacityDraft} onChange={event=>setCapacityDraft(event.target.value)} required/></label><label>{language === "hi" ? "प्रतिदिन घंटे" : language === "kn" ? "ದಿನದ ಗಂಟೆಗಳು" : "Hours per day"}<input type="number" min="1" max="12" value={hoursDraft} onChange={event=>setHoursDraft(event.target.value)} required/></label><Button size="sm" type="submit" disabled={savingAvailability}>{savingAvailability ? "Saving…" : (language === "hi" ? "क्षमता सहेजें" : language === "kn" ? "ಸಾಮರ್ಥ್ಯ ಉಳಿಸಿ" : "Save capacity")}</Button></form> : <div className="member-availability-control"><div><small>{copy.availability}</small><strong>{availableToday === null ? "—" : availableToday ? copy.available : copy.unavailable}</strong></div><Button size="sm" variant="secondary" onClick={toggleAvailability} disabled={availableToday === null || savingAvailability}>{savingAvailability ? "Saving…" : availableToday ? copy.markUnavailable : copy.markAvailable}</Button></div>}
       {pendingSync>0&&<div className="notice notice-purple"><RefreshCw size={17}/><div><strong>{pendingSync} update(s) saved on this phone</strong><p>They will synchronise automatically when the connection returns.</p></div></div>}
       {rejectedSync.length>0&&<div className="notice notice-amber"><AlertTriangle size={17}/><div><strong>{rejectedSync.length} offline update(s) need review</strong><p>They were not added to the official work record. Speak with your group leader and confirm the correct quantity before clearing each local record.</p><div className="rejected-sync-list">{rejectedSync.map(row=><div key={row.mutation_id}><span>{row.rejection_reason || "Needs review"}</span><Button size="sm" variant="secondary" onClick={()=>clearReviewedMutation(row.id)}>Clear after review</Button></div>)}</div></div></div>}
       <div className="member-feature-grid"><section className="member-card member-task-card"><div className="member-card-head"><div className="member-task-icon"><ShoppingBag size={19}/></div><div><small>{copy.assignment}</small><strong>{loading ? copy.loadingAssignments : tasks[0]?.product_name || copy.noTask}</strong></div>{!loading && tasks[0]&&<Badge tone="warning">{tasks[0].status.replaceAll("_"," ")}</Badge>}</div>{loading ? <div className="member-loading-state"><span className="spinner-ring"/><span>Fetching your assigned work…</span></div> : tasks[0]?<><div className="member-progress-numbers"><div className="member-donut" style={{"--pct":`${Math.min(100,tasks[0].completed_quantity/Math.max(1,tasks[0].planned_quantity)*100)}%`}}><strong>{Math.round(tasks[0].completed_quantity/Math.max(1,tasks[0].planned_quantity)*100)}%</strong></div><div><strong>{tasks[0].completed_quantity}</strong><small>{copy.completed}</small></div><div><strong>{tasks[0].planned_quantity-tasks[0].completed_quantity}</strong><small>{copy.remaining}</small></div></div>{tasks[0].approval_status === "pending" && !tasks[0].member_accepted ? <Button icon={Check} onClick={()=>acceptAssignment(tasks[0])}>{copy.accept}</Button> : tasks[0].approval_status === "pending" ? <div className="notice notice-purple"><Clock3 size={16}/><span>{copy.waitingLeader}</span></div> : tasks[0].member_accepted ? <Button icon={Plus} onClick={()=>{setSelected(tasks[0]);setQty("");setShowProgress(true);}}>{copy.update}</Button> : <Badge tone="warning">Acceptance required</Badge>}<button className="listen-button" onClick={speak}><Volume2 size={15}/> {copy.listen}</button></>:<Empty icon={CheckCircle2} title={copy.noTask} text={copy.noWorkText}/>}</section>
         <section className="member-earning-card" id="member-earnings"><div className="member-card-head"><div className="earning-icon"><IndianRupee size={20}/></div><div><small>{copy.earnings}</small><strong>{loading ? "—" : earnings ? rupees((earnings.total_earned_paise||0)/100) : "—"}</strong></div></div><div className="member-earning-split"><div><small>Paid</small><strong>{loading ? "—" : earnings ? rupees((earnings.total_paid_paise||0)/100) : "—"}</strong></div><div><small>Pending</small><strong>{loading ? "—" : earnings ? rupees((earnings.pending_paise||0)/100) : "—"}</strong></div></div>{!loading && !earnings && <p className="member-earnings-offline">{language === "hi" ? "कमाई अपडेट करने के लिए इंटरनेट से जुड़ें।" : language === "kn" ? "ಆದಾಯವನ್ನು ನವೀಕರಿಸಲು ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕಿಸಿ." : "Connect to refresh your earnings."}</p>}<Button variant="secondary" icon={Volume2} onClick={speak} disabled={loading || !earnings}>{copy.statement}</Button></section></div>
+      </>}
+      {(memberSection === "home" || memberSection === "work") && <>
+      {memberSection === "work" && <div className="member-page-intro"><div className="eyebrow">YOUR ASSIGNMENTS</div><h1>My work</h1><p className="member-subtitle">Review your assigned operations, update progress and follow approvals.</p></div>}
       <section className="panel member-work-list" id="member-work"><div className="panel-head"><div><h2>{copy.myWork}</h2><p>{copy.assignments}</p></div><Badge tone="green">{copy.private}</Badge></div>{loading ? <div className="member-loading-state"><span className="spinner-ring"/><span>Loading work history…</span></div> : tasks.length ? tasks.map(t=><div className="member-task-row" key={t.id}><div><strong>{t.operation}</strong><small>{t.order_code} · {t.product_name}</small></div><div><strong>{t.completed_quantity} / {t.planned_quantity}</strong><small>{money(t.rate_paise)} per accepted unit</small></div>{t.approval_status === "pending" && !t.member_accepted ? <Button size="sm" onClick={()=>acceptAssignment(t)}>Accept</Button> : t.approval_status === "pending" ? <Badge tone="warning">Awaiting leader</Badge> : t.member_accepted ? <Button size="sm" variant="secondary" onClick={()=>{setSelected(t);setQty("");setShowProgress(true);}}>Update</Button> : <Badge tone="gray">Not accepted</Badge>}</div>) : <Empty icon={BriefcaseBusiness} title={copy.noWork} text={copy.noWorkText}/>}</section>
-      <div className="member-help" id="member-help"><CircleHelp size={18}/><div><strong>{copy.help}</strong><p>{copy.helpText}</p><small>{language === "hi" ? "नीचे दिए गए सखी सहायता बटन से सवाल पूछें।" : language === "kn" ? "ಕೆಳಗಿನ ಸಖಿ ಸಹಾಯ ಬಟನ್ ಬಳಸಿ ಪ್ರಶ್ನೆ ಕೇಳಿ." : "Use the Sakhi help button to ask a question."}</small></div></div>
+      </>}
+      {memberSection === "passbook" && <>
+        <div className="member-page-intro"><div className="eyebrow">YOUR EARNINGS RECORD</div><h1>My passbook</h1><p className="member-subtitle">A clear record of accepted work, earnings and payments.</p></div>
+        <div className="member-passbook-summary">
+          <article className="member-passbook-total"><small>TOTAL APPROVED EARNINGS</small><strong>{loading ? "—" : rupees((earnings?.total_earned_paise || 0) / 100)}</strong><span>Earned from accepted work</span></article>
+          <article><small>Paid</small><strong>{loading ? "—" : rupees((earnings?.total_paid_paise || 0) / 100)}</strong><span>Recorded payouts</span></article>
+          <article><small>Pending</small><strong>{loading ? "—" : rupees((earnings?.pending_paise || 0) / 100)}</strong><span>Awaiting settlement</span></article>
+        </div>
+        <section className="panel member-passbook-table"><div className="panel-head"><div><h2>Transaction history</h2><p>Your private earnings record</p></div><Badge tone="green">Recorded entries</Badge></div>
+          {loading ? <div className="member-loading-state"><span className="spinner-ring"/><span>Loading your passbook…</span></div> : earnings?.entries?.length ? <div className="table-wrap"><table><thead><tr><th>ENTRY</th><th>DESCRIPTION</th><th>DATE</th><th>AMOUNT</th></tr></thead><tbody>{earnings.entries.map(entry=><tr key={entry.id}><td><Badge tone={entry.type === "payout" ? "blue" : "success"}>{entry.type}</Badge></td><td>{entry.description}</td><td>{formatDate(entry.created_at)}</td><td className={entry.amount_paise < 0 ? "amount-negative" : "amount-positive"}>{money(entry.amount_paise)}</td></tr>)}</tbody></table></div> : <Empty icon={Wallet} title="Your passbook is ready" text="Approved earnings and recorded payouts will appear here."/>}
+        </section>
+      </>}
+      {memberSection === "home" && <div className="member-help" id="member-help"><CircleHelp size={18}/><div><strong>{copy.help}</strong><p>{copy.helpText}</p><small>{language === "hi" ? "नीचे दिए गए सखी सहायता बटन से सवाल पूछें।" : language === "kn" ? "ಕೆಳಗಿನ ಸಖಿ ಸಹಾಯ ಬಟನ್ ಬಳಸಿ ಪ್ರಶ್ನೆ ಕೇಳಿ." : "Use the Sakhi help button to ask a question."}</small></div></div>}
     </div>
-    <nav className="member-bottom-nav" aria-label="Member sections"><button className="active" type="button" onClick={()=>document.getElementById("member-home")?.scrollIntoView({behavior:"smooth"})}><LayoutDashboard size={19}/><span>Home</span></button><button type="button" onClick={()=>document.getElementById("member-work")?.scrollIntoView({behavior:"smooth"})}><ShoppingBag size={19}/><span>My work</span></button><button className="member-bottom-add" type="button" disabled={!tasks.length} onClick={()=>{if(tasks[0]){setSelected(tasks[0]);setShowProgress(true);}}} aria-label="Add progress"><Plus size={22}/></button><button type="button" onClick={()=>document.getElementById("member-earnings")?.scrollIntoView({behavior:"smooth"})}><Wallet size={19}/><span>My earnings</span></button><button type="button" onClick={()=>document.getElementById("member-help")?.scrollIntoView({behavior:"smooth"})}><CircleHelp size={19}/><span>Help</span></button></nav>
+      </main>
+    </div>
+    <nav className="member-bottom-nav" aria-label="Member sections"><button className={memberSection === "home" ? "active" : ""} type="button" onClick={()=>setMemberSection("home")}><LayoutDashboard size={19}/><span>Home</span></button><button className={memberSection === "work" ? "active" : ""} type="button" onClick={()=>setMemberSection("work")}><ShoppingBag size={19}/><span>My work</span></button><button className={memberSection === "passbook" ? "active" : ""} type="button" onClick={()=>setMemberSection("passbook")}><Wallet size={19}/><span>Passbook</span></button><button className={memberSection === "community" ? "active" : ""} type="button" onClick={()=>setMemberSection("community")}><UsersRound size={19}/><span>Community</span></button></nav>
     {showProgress&&selected&&<Modal title={copy.progressTitle} subtitle={`${selected.order_code} · ${selected.operation}`} onClose={()=>setShowProgress(false)}><form className="form-stack" onSubmit={save}><div className="progress-entry"><small>{copy.completedSoFar}</small><strong>{selected.completed_quantity}</strong><span>{copy.of} {selected.planned_quantity} units</span></div><div className="quantity-stepper"><button type="button" onClick={()=>setQty(Math.max(1,Number(qty)-1))}>−</button><input type="number" min="1" max={selected.planned_quantity-selected.completed_quantity} value={qty} onChange={e=>setQty(e.target.value)}/><button type="button" onClick={()=>setQty(Math.min(selected.planned_quantity-selected.completed_quantity,Number(qty)+1))}>+</button></div><label>{copy.note}<textarea rows="2" value={note} onChange={e=>setNote(e.target.value)} placeholder="Optional: report a material shortage or delay"/></label><div className="voice-capture-row"><Button variant="secondary" size="sm" icon={Mic} onClick={startVoiceUpdate} disabled={voiceTranscribing}>{voiceRecording?"Stop and transcribe":voiceTranscribing?"Transcribing…":copy.speak}</Button><small>Your voice note is processed securely. Review before saving.</small></div><div className="modal-actions"><Button variant="secondary" onClick={()=>setShowProgress(false)}>{copy.cancel}</Button><Button type="submit">{copy.save}</Button></div></form></Modal>}
     </div>;
 }

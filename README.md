@@ -7,7 +7,7 @@ SakhiSarthi coordinates the journey from a buyer's request to production and tra
 
 ## Premium workspace experience
 
-The leader workspace uses a structured SaaS navigation system for orders, member operations, work allocation, Rescue Lab, quality, earnings, stock, templates, suppliers, community, reports and guided Sakhi workflows. Rescue Lab runs the existing `/rescue/simulate` service against the group’s recorded order and member-capacity data; it does not create demo orders or reassign work. The floating Sakhi Assist supports typed and spoken questions in Hindi, Kannada and Indian English, with spoken replies controlled by the available language voice.
+The leader workspace uses a structured SaaS navigation system for orders, member operations, work allocation, delivery recovery, quality, earnings, stock, templates, suppliers, community and reports. Members have dedicated Overview, My work, My passbook and Community destinations. Rescue Lab runs the existing `/rescue/simulate` service against recorded order and member-capacity data; it does not create demo orders or reassign work. The floating Sakhi Assist supports typed and spoken questions in Hindi, Kannada and Indian English, with spoken replies controlled by the available language voice. The interface includes coordinated light/dark themes, readable forms, in-page loading indicators and a responsive layout.
 
 ## What the application does
 
@@ -22,6 +22,19 @@ The leader workspace uses a structured SaaS navigation system for orders, member
 - **Access and inclusion:** Kannada, Hindi and English UI foundations, multilingual voice input, spoken replies where a matching voice is available, and offline task capture/synchronisation.
 
 Production accounts start empty. Demo seeding and public sample-workspace access are disabled by default. No fake buyers, orders, members, tasks or earnings are inserted into a new account.
+
+### Optional one-click demo workspaces
+
+The landing and sign-in pages can show two premium sample-workspace cards: `leader@sakhisarthi.demo` and `member@sakhisarthi.demo`. These cards call a backend endpoint that only issues sessions for those two fixed synthetic identities; it does not accept arbitrary emails or user IDs. The synthetic Udaan group is separate from real customer groups.
+
+To enable the cards for a local deployment, set `DEMO_ACCOUNTS_ENABLED=true` in `backend/.env`, then run the seed script after database tables exist:
+
+```powershell
+cd backend
+python ..\scripts\seed-demo-accounts.py
+```
+
+For a production database, first complete the Alembic migrations, set `DEMO_ACCOUNTS_ENABLED=true` in the backend service environment, and deliberately run `python ../scripts/seed-demo-accounts.py --confirm-production` through your controlled server session. Keep `SEED_DEMO=false` and `DEMO_MODE=false`; the script seeds only the isolated synthetic Udaan tenant and never alters the schema. The sample login cards remain unavailable to authenticate until both the flag and the seeded identities are present. Disable `DEMO_ACCOUNTS_ENABLED` again when public demos are no longer required.
 
 ## AWS architecture
 
@@ -195,7 +208,7 @@ These are environment-specific endpoints, not credentials. Replace them if the s
 - `DATABASE_URL` and `LANGGRAPH_CHECKPOINT_URL` are explicit PostgreSQL URLs in production. Production readiness rejects SQLite and an outdated migration revision.
 - PostgreSQL listens locally; do not open port 5432 in the EC2 security group.
 - S3 blocks public access, enforces TLS and uses server-side encryption. Private file access is mediated by the API and group/record checks.
-- Production flags: `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, `PUBLIC_WORKSPACE_MODE=false`.
+- Production flags: `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, `PUBLIC_WORKSPACE_MODE=false`, `DEMO_ACCOUNTS_ENABLED=false` by default.
 - Never commit `.env`, passwords, JWT signing secrets, AWS access keys or real member financial/contact data.
 - LLM output is untrusted proposal text. Costing, allocation constraints and earnings are deterministic; quotes, allocations, inspections and settlements retain human approval controls.
 - A settlement ledger entry is not proof of bank/UPI transfer. Real payouts need a separately authorised payment provider and reconciliation process.

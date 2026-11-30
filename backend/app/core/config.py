@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     aws_polly_enabled: bool = False
     demo_mode: bool = False
     seed_demo: bool = False
+    # Enables a dedicated, isolated synthetic leader/member sign-in in the UI.
+    # Keep false unless the synthetic demo tenant has been seeded intentionally.
+    demo_accounts_enabled: bool = False
     # Enables a synthetic, read-only public workspace in production. It never
     # grants unauthenticated access to real tenant data or write operations.
     public_workspace_mode: bool = False

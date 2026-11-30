@@ -32,7 +32,7 @@ from app.schemas.api import (
     OrderCreate, CostingRequest, ProgressUpdate, InspectionCreate, InspectionReview,
     SettlementApproval, PaymentConfirmation, AgentRunRequest, VoiceCommandRequest,
     SyncMutationIn, InventoryMovementIn, BuyerCreate, MemberInvite, AcceptInvite, OnboardingRequestCreate,
-    RegisterRequest, CommunityProfileUpdate, CommunityPostCreate,
+    RegisterRequest, DemoLoginRequest, CommunityProfileUpdate, CommunityPostCreate,
     CommunityApplicationCreate, CommunityApplicationUpdate, QualityEvidenceReviewRequest,
     TemplateVersionCreate, SupplierCreate, SupplierQuoteCreate, OrderFileExtractRequest, SpeechSynthesisRequest,
     LanguagePreferenceUpdate, AssistantChatRequest,
@@ -476,6 +476,27 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     if not user or not verify_password(payload.password, user.password_hash) or not user.is_active:
         raise HTTPException(401, "Email or password is incorrect")
+    token = create_access_token(user.id, user.role, user.group_id)
+    return {"access_token": token, "user": model_dict_user(user)}
+
+
+@app.post(settings.api_v1_prefix + "/auth/demo-login", response_model=TokenResponse)
+def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
+    """Issue a session for one of the explicitly seeded, synthetic demo identities.
+
+    This route is disabled by default. It never accepts an arbitrary user ID or
+    email, and only returns the fixed leader/member identities in the synthetic demo tenant.
+    """
+    if not settings.demo_accounts_enabled:
+        raise HTTPException(404, "Sample workspaces are not enabled on this deployment")
+    demo_emails = {
+        "leader": "leader@sakhisarthi.demo",
+        "member": "member@sakhisarthi.demo",
+    }
+    email = demo_emails[payload.role]
+    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
+    if not user or user.role != payload.role:
+        raise HTTPException(503, "Sample workspaces are not ready. Run the demo account seed script first.")
     token = create_access_token(user.id, user.role, user.group_id)
     return {"access_token": token, "user": model_dict_user(user)}
 

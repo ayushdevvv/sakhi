@@ -23,7 +23,7 @@ const groups = [
     { key: "suppliers", label: "Supplier network", icon: Truck },
     { key: "community", label: "Community", icon: Users },
     { key: "reports", label: "Reports & insights", icon: ChartNoAxesCombined },
-    { key: "intelligence", label: "Sakhi workflows", icon: Workflow },
+    { key: "intelligence", label: "Guided business checks", icon: Workflow },
   ]},
 ];
 

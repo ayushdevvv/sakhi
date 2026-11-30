@@ -1,7 +1,7 @@
 import React from "react";
 import {
   ArrowRight, ArrowUpRight, Building2, HandHeart, HeartHandshake,
-  ShieldCheck, Languages, Wifi, ChevronDown, Sun, Moon
+  ShieldCheck, Languages, Wifi, ChevronDown, Sun, Moon, UsersRound, BriefcaseBusiness
 } from "lucide-react";
 
 const roles = [
@@ -23,7 +23,26 @@ const roles = [
   },
 ];
 
-export default function LandingPage({ onJoin, loadingRole, error, directEntry = false, language = "en", setLanguage, theme = "light", setTheme }) {
+export function DemoWorkspaceCards({ onEnter, loadingRole }) {
+  const demos = [
+    { role: "leader", label: "GROUP LEADER", title: "Leader workspace", email: "leader@sakhisarthi.demo", detail: "Buyer orders, production planning, team capacity and group earnings.", icon: BriefcaseBusiness, tone: "leader" },
+    { role: "member", label: "GROUP MEMBER", title: "Member workspace", email: "member@sakhisarthi.demo", detail: "Assigned work, progress updates, personal passbook and community.", icon: UsersRound, tone: "member" },
+  ];
+  return <section className="demo-access-section" aria-label="Sample workspaces">
+    <div className="demo-access-heading"><div><span className="demo-access-kicker">TRY THE PRODUCT</span><h3>Explore a sample workspace</h3><p>Use realistic sample orders and earnings. Changes stay inside the sample group.</p></div><span className="demo-access-pill"><ShieldCheck size={14}/> SAMPLE DATA</span></div>
+    <div className="demo-access-grid">{demos.map(item => {
+      const Icon = item.icon;
+      const isLoading = loadingRole === item.role;
+      return <article className={`demo-access-card demo-${item.tone}`} key={item.role}>
+        <div className="demo-access-card-top"><span className="demo-access-icon"><Icon size={20}/></span><span>{item.label}</span><i/></div>
+        <h4>{item.title}</h4><p>{item.detail}</p><div className="demo-access-email">{item.email}</div>
+        <button type="button" className="demo-access-button" onClick={() => onEnter?.(item.role)} disabled={Boolean(loadingRole)}>{isLoading ? <><span className="spinner-ring button-inline-spinner"/> Opening sample…</> : <>Open {item.role} demo <ArrowRight size={16}/></>}</button>
+      </article>;
+    })}</div>
+  </section>;
+}
+
+export default function LandingPage({ onJoin, loadingRole, error, directEntry = false, language = "en", setLanguage, theme = "light", setTheme, onDemoLogin, demoLoadingRole }) {
   const hi = language === "hi";
   const kn = language === "kn";
   const copy = hi ? {
@@ -55,7 +74,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
     footer: "Collective work. Fair earnings.", tagline: "Made for women led groups",
   };
 
-  return <div className="public-landing">
+  return <div className="public-landing" data-theme={theme}>
     <header className="landing-nav">
       <a className="landing-brand" href="#home" aria-label="SakhiSarthi home">
         <span className="landing-brand-mark"><span>SS</span></span>
@@ -116,6 +135,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
             </button>;
           })}
         </div>
+        <DemoWorkspaceCards onEnter={onDemoLogin} loadingRole={demoLoadingRole}/>
         <div className="landing-trust-row" id="how-it-works"><span>{hi ? "ऑर्डर से कमाई तक एक साफ प्रक्रिया" : kn ? "ಆದೇಶದಿಂದ ಆದಾಯದವರೆಗೆ ಸ್ಪಷ್ಟ ಪ್ರಕ್ರಿಯೆ" : "ONE ORDER TO ONE CLEAR RECORD"}</span><div><i/> {hi ? "योजना" : kn ? "ಯೋಜನೆ" : "Plan"} <b>→</b> {hi ? "काम बाँटें" : kn ? "ಹಂಚಿಕೆ" : "Allocate"} <b>→</b> {hi ? "बनाएँ" : kn ? "ತಯಾರಿಸಿ" : "Produce"} <b>→</b> {hi ? "जाँचें" : kn ? "ಪರಿಶೀಲನೆ" : "Verify"} <b>→</b> {hi ? "कमाएँ" : kn ? "ಆದಾಯ" : "Earn"}</div></div>
       </section>
     </main>
