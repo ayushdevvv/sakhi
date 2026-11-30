@@ -4,7 +4,7 @@ The FastAPI OpenAPI document is available at `/openapi.json` and `/docs` in deve
 
 Base path: `/api/v1`
 
-Authentication: secured deployments use `Authorization: Bearer <access_token>`. Local development may use fixed no-login identities when `ENVIRONMENT=development` and `DEMO_MODE=true`. A separate production public preview can be enabled with `PUBLIC_WORKSPACE_MODE=true`; it resolves `X-Sangath-Workspace-Role` only into an isolated synthetic tenant and permits only safe read methods without authentication. All writes require a real bearer token.
+Authentication: secured deployments use `Authorization: Bearer <access_token>`. Local development may use fixed no-login identities only with `ENVIRONMENT=development` and `DEMO_MODE=true`. The AWS production stack sets `PUBLIC_WORKSPACE_MODE=false`; all production workspace access requires a real bearer token.
 
 ## Identity and group
 
@@ -67,10 +67,11 @@ Authentication: secured deployments use `Authorization: Bearer <access_token>`. 
 | POST | `/agents/run` | Invoke a LangGraph workflow; authorised operational roles |
 | GET | `/agents/runs` | Recent agent execution history |
 | POST | `/voice/command` | Interpret text transcript and return a confirmation proposal; no DB mutation |
-| POST | `/integrations/bhashini/translate` | Optional text translation, if provider configured |
+| POST | `/voice/transcriptions` | Store voice media in private S3 and start an Amazon Transcribe job |
+| GET | `/voice/transcriptions/{job_name}` | Fetch a group-scoped transcription result |
+| POST | `/voice/speech` | Synthesize supported Hindi/Indian-English speech with Amazon Polly |
 | POST | `/sync/push` | Replay up to 100 offline task mutations |
-| GET | `/public-data/status` | Public-context and connector provenance |
-| GET | `/public-data/nrlm-village-records` | OGD connector; only when configured and resource ID verified |
+| GET | `/public-data/status` | Bundled public-context provenance (not a live government API connector) |
 | GET | `/reports/summary` | Group operating report; authorised operational roles |
 | GET | `/audit` | Audit events; leader/treasurer/group admin |
 
@@ -91,7 +92,7 @@ Uploads are multipart/form-data. The configured `MAX_UPLOAD_MB` limit applies. F
 POST /api/v1/auth/login
 Content-Type: application/json
 
-{"email":"leader@sangath.demo","password":"Leader@Sangath2026!"}
+{"email":"leader@sakhisarthi.demo","password":"Leader@SakhiSarthi2026!"}
 ```
 
 ### Create an order

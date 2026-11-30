@@ -20,28 +20,44 @@ def read_env(path: Path) -> dict[str, str]:
     return values
 
 
-values = read_env(ENV_FILE)
-values.update({key: value for key, value in os.environ.items() if key in {
+AWS_KEYS = {
     "ENVIRONMENT", "SECRET_KEY", "DATABASE_URL", "CORS_ORIGINS", "FRONTEND_URL",
-    "SEED_DEMO", "DEMO_MODE", "LANGGRAPH_CHECKPOINT_URL", "SMTP_HOST", "SMTP_USER",
-    "SMTP_PASSWORD", "SMTP_FROM", "UPLOAD_DIR"
-}})
+    "SEED_DEMO", "DEMO_MODE", "PUBLIC_WORKSPACE_MODE", "LANGGRAPH_CHECKPOINT_URL",
+    "LANGGRAPH_CHECKPOINT_ENABLED", "DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME",
+    "DATABASE_USER", "DATABASE_PASSWORD", "AWS_REGION", "AWS_BEDROCK_ENABLED",
+    "BEDROCK_MODEL_ID", "AWS_S3_BUCKET", "AWS_S3_PREFIX", "AWS_TRANSCRIBE_ENABLED",
+    "AWS_TRANSCRIBE_ROLE_ARN", "AWS_POLLY_ENABLED", "AWS_SES_FROM_EMAIL",
+}
+values = read_env(ENV_FILE)
+values.update({key: value for key, value in os.environ.items() if key in AWS_KEYS})
+
 problems: list[str] = []
+postgres_url = values.get("DATABASE_URL", "").startswith(("postgresql+psycopg://", "postgresql://"))
+postgres_parts = all(values.get(key) for key in ("DATABASE_HOST", "DATABASE_NAME", "DATABASE_USER", "DATABASE_PASSWORD"))
+postgres_configured = postgres_url or postgres_parts
+checkpoint_url = values.get("LANGGRAPH_CHECKPOINT_URL", "").startswith("postgresql://")
+checkpoint_derived = values.get("LANGGRAPH_CHECKPOINT_ENABLED", "true").lower() == "true" and postgres_configured
+
 checks = {
-    "ENVIRONMENT": values.get("ENVIRONMENT", "development").lower() == "production",
-    "unique SECRET_KEY": bool(values.get("SECRET_KEY")) and len(values.get("SECRET_KEY", "")) >= 32 and not values.get("SECRET_KEY", "").startswith("CHANGE_ME"),
-    "PostgreSQL DATABASE_URL": values.get("DATABASE_URL", "").startswith("postgresql+psycopg://"),
+    "ENVIRONMENT=production": values.get("ENVIRONMENT", "development").lower() == "production",
+    "unique SECRET_KEY (32+ chars)": bool(values.get("SECRET_KEY")) and len(values.get("SECRET_KEY", "")) >= 32 and not values.get("SECRET_KEY", "").startswith("CHANGE_ME"),
+    "PostgreSQL configured": postgres_configured,
     "SEED_DEMO=false": values.get("SEED_DEMO", "true").lower() == "false",
     "DEMO_MODE=false": values.get("DEMO_MODE", "true").lower() == "false",
-    "durable LangGraph checkpoint": values.get("LANGGRAPH_CHECKPOINT_URL", "").startswith("postgresql://"),
+    "PUBLIC_WORKSPACE_MODE=false": values.get("PUBLIC_WORKSPACE_MODE", "true").lower() == "false",
+    "durable LangGraph checkpoint": checkpoint_url or checkpoint_derived,
     "strict CORS origin": bool(values.get("CORS_ORIGINS")) and "*" not in values.get("CORS_ORIGINS", ""),
-    "persistent upload directory configured": bool(values.get("UPLOAD_DIR")),
+    "Amazon Bedrock enabled": values.get("AWS_BEDROCK_ENABLED", "false").lower() == "true" and bool(values.get("BEDROCK_MODEL_ID")),
+    "private S3 bucket configured": bool(values.get("AWS_S3_BUCKET")),
+    "Amazon Transcribe enabled": values.get("AWS_TRANSCRIBE_ENABLED", "false").lower() == "true" and bool(values.get("AWS_TRANSCRIBE_ROLE_ARN")),
+    "Amazon Polly enabled": values.get("AWS_POLLY_ENABLED", "false").lower() == "true",
 }
 for name, passed in checks.items():
     print(f"{'PASS' if passed else 'FAIL'}  {name}")
     if not passed:
         problems.append(name)
+
 if problems:
     print("\nProduction configuration is incomplete. No secret values were printed.")
     sys.exit(1)
-print("\nProduction environment configuration checks passed. This does not replace security review, integration tests or infrastructure validation.")
+print("\nStatic production environment checks passed. AWS IAM permissions, service access, network, TLS and live inference still require deployment tests.")

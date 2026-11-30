@@ -40,7 +40,7 @@ The above is a proposed validation design, not a deployed pilot or a reported re
 
 ## Baseline and pilot metrics
 
-| Metric | Baseline definition | Sangath comparison |
+| Metric | Baseline definition | SakhiSarthi comparison |
 |---|---|---|
 | Quotation time | Time from complete buyer specs to approved quote | Same timestamps |
 | Order margin | Sale value less verified production costs | Same cost taxonomy |

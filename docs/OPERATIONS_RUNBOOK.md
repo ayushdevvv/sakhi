@@ -1,67 +1,47 @@
-# Operations Runbook
+# Operations Runbook — AWS EC2 Pilot
 
-## Health checks
+## Health and service status
 
-- `GET /health` confirms the API process is responding.
-- `GET /health/ready` performs a database readiness query.
-- Monitor HTTP 5xx, 401/403/404/409/422/413/415 rates, request duration and database connections.
+Use Systems Manager Session Manager to connect. Avoid enabling public SSH unless required; if enabled, restrict it to a single administrator CIDR.
 
-## Daily operational checks
+```bash
+sudo systemctl status sakhisarthi postgresql caddy
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:8000/health/ready
+sudo journalctl -u sakhisarthi -n 100 --no-pager
+sudo tail -n 100 /var/log/sakhisarthi/api.log
+```
 
-1. Review draft and quoted orders that have not been accepted.
-2. Review pending member assignment acceptance.
-3. Review tasks at risk and unresolved production blockers.
-4. Resolve pending QC inspections before allowing further submissions on the same task.
-5. Review inventory levels and negative/adjustment movements.
-6. Review earnings entries and settlement drafts.
-7. Ensure group quorum is reached before external payout.
-8. Reconcile external payment references with bank/UPI statements.
-9. Review agent traces for provider failures and unexpected output.
-10. Confirm offline sync conflict queues are resolved on member devices.
+## Bedrock failures
 
-## Backups
+Check the active model ID, region, account model access, APAC inference-profile availability, EC2 instance profile and CloudWatch/CloudTrail error details. Do not add a Groq or other external LLM fallback. Domain calculations should remain deterministic even when Bedrock is temporarily unavailable, but production readiness requires configured Bedrock.
 
-- PostgreSQL: automated daily backup and point-in-time recovery.
-- File store: backup private uploads and metadata together.
-- LangGraph checkpoints: include checkpoint DB in backup policy.
-- Test restore to a separate environment; don't only monitor backup job success.
+## Voice failures
 
-## Common incidents
+Transcribe needs permission to start/describe the job and the Transcribe data-access role to read input/write transcript objects in the private bucket. Check `AWS_TRANSCRIBE_ROLE_ARN`, object key/prefix, supported locale and job state. Polly supports Hindi and Indian English in this release; a Kannada speech request should return an explicit unsupported response while Kannada text remains available.
 
-### API returns 503 for invitation
+## Database and migrations
 
-Check SMTP host, port, TLS, credentials, verified sender and outbound network policy. Invitation tokens are single-use. If delivery fails, inspect whether transaction rolled back before retrying.
+The PostgreSQL server runs locally on EC2 and listens on loopback. Do not open TCP 5432 in the security group. Migrations run from the production release using `/etc/sakhisarthi/sakhisarthi.env`; do not stamp Alembic heads or run migrations against a guessed SQLite default. Inspect the current schema and migration table before any repair.
 
-### API returns 503 for BHASHINI
+## Backup and restore
 
-Check inference key and provider-issued pipeline configuration. Confirm that the configured model supports the selected source/target languages and task. Don't place provider keys in frontend environment variables.
+A daily custom-format `pg_dump` is copied to the private S3 bucket. Run a backup manually with:
 
-### OGD connector returns not configured
+```bash
+sudo /usr/local/sbin/sakhisarthi-db-backup
+```
 
-Confirm the live OGD resource identifier and API schema first. Do not guess or hard-code a resource ID from a dataset title.
+Before restore, take and verify a fresh backup, stop the API, create a separate restore database, restore and check record counts/constraints, then switch during a maintenance window. A backup that has not been restored in a test is not a verified recovery plan.
 
-### LangGraph run fails
+## Deployment and rollback
 
-Check the API logs for provider error category, PostgresSaver connectivity, checkpoint DB permissions and Groq configuration. Without Groq, order extraction should fall back to local rules; full graph still needs LangGraph dependencies installed.
+Run `./scripts/deploy-ec2.sh` from the deployment workstation. The remote helper installs dependencies, runs `alembic upgrade head`, switches the release symlink and restarts systemd. For rollback, select a previously retained release directory, switch `/opt/sakhisarthi/current` and restart the service. Roll back database schema only through a reviewed migration; do not blindly downgrade financial tables.
 
-### Offline mutation conflict
+## Security incident
 
-Do not silently replay a conflicting task update. Ask the member/leader to compare the task's current accepted state and decide whether a corrected quantity should be submitted online. Mutation IDs prevent duplicate accepted events.
+Disable affected credentials or role permissions, preserve CloudWatch/CloudTrail records, identify exposed groups and records, rotate JWT/database secrets, restore only from verified backups, and follow the project incident and applicable notice process. Never delete or edit immutable ledger history to conceal an incident.
 
-### File unavailable
+## Cost shutdown
 
-Check the `UPLOAD_DIR` mount, file metadata row, storage filename and persistent volume. A deployment with ephemeral local disk will lose uploads when instances are replaced.
-
-## Financial reconciliation
-
-At close of each order:
-
-- Sum accepted task quantities × agreed task rate.
-- Compare earnings ledger total to settlement lines.
-- Confirm adjustments have approval and explanatory evidence.
-- Confirm each member can view their own statement.
-- Confirm settlement approval quorum and distinct approver identities.
-- Only after the external payment has been completed, record the reference.
-- Reconcile group liabilities and payout ledger entries.
-
-Do not use the `mark-paid` route as an instruction to initiate funds transfer.
+After a short demo, export and verify the final backup, then delete the CloudFormation stack and decide explicitly whether to retain the S3 bucket. Stopping the API process alone does not stop EC2/EBS/EIP/Secrets Manager charges. See the teardown section in [`AWS_DEPLOYMENT.md`](AWS_DEPLOYMENT.md).

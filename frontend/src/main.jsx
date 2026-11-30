@@ -12,7 +12,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
       await registration.update().catch(() => undefined);
     } catch (error) {
       // The application remains usable when service-worker installation is blocked.
-      console.warn("Sangath offline support could not be updated:", error);
+      console.warn("SakhiSarthi offline support could not be updated:", error);
     }
   });
 }

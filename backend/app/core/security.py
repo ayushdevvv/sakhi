@@ -26,10 +26,10 @@ def create_access_token(subject: str, role: str, group_id: str | None = None) ->
         "group_id": group_id,
         "iat": now,
         "exp": now + timedelta(minutes=settings.access_token_expire_minutes),
-        "iss": "sangath",
+        "iss": "sakhisarthi",
     }
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
 def decode_token(token: str) -> dict:
-    return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], issuer="sangath")
+    return jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM], issuer="sakhisarthi")

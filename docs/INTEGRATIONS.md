@@ -1,51 +1,42 @@
-# Integrations and Real Data
+# AWS Integration Reference
 
-## Open Government Data Platform India
+The supported hosted integration boundary is AWS-only. The API uses the AWS SDK (`boto3`) with temporary credentials from the EC2 instance profile. No cloud provider API key belongs in the frontend or in the source repository.
 
-The connector calls the data.gov.in resource API only when a verified resource ID and API key are configured. The current code targets the resource API format:
+| Capability | AWS integration | Notes |
+|---|---|---|
+| Text and image intelligence | Amazon Bedrock Converse API | Nova Lite APAC inference profile; recommendations only |
+| Private file storage | Amazon S3 | Server-side encryption, public access blocked, authenticated backend access |
+| Speech recognition | Amazon Transcribe | Hindi, Kannada and Indian English locale support; verify live model availability in the chosen region |
+| Speech synthesis | Amazon Polly | Hindi and Indian English; Kannada is text-only in this build |
+| Invitation email | Amazon SES | Optional; sender identity verification and SES sending access required |
+| Runtime configuration | AWS Secrets Manager | JWT signing secret and PostgreSQL password |
+| Runtime identity | AWS IAM EC2 instance profile | No long-lived AWS keys on EC2 |
+| Remote commands | AWS Systems Manager | Session Manager and Run Command |
+| Logs | Amazon CloudWatch | API, reverse proxy and PostgreSQL logs |
 
-`https://api.data.gov.in/resource/{resource_id}?api-key=...&format=json&limit=...&offset=...`
+## Bedrock
 
-The current public catalogue lists “Village-wise Self Help Group (SHG) and Members Count”, but the page reviewed did not publish a directly usable reference URL/resource ID. Confirm the live API metadata and schema before setting `NRLM_RESOURCE_ID`. Do not infer the ID from a catalogue slug.
+The only hosted LLM provider is Amazon Bedrock. The default model identifier is `apac.amazon.nova-lite-v1:0`, configured using `BEDROCK_MODEL_ID`. The EC2 role is authorised to invoke the inference profile and its foundation model. Production startup intentionally fails if Bedrock is disabled or the model ID is absent. Local development can run deterministic/rules-only flows without AWS inference.
 
-The connector exposes records and metadata. It does not currently load private member identities, skills, orders or earnings. Public village-level counts must never be used as private SHG membership records.
+The APAC inference profile may route inference to supported AWS regions. Before deployment, verify the account plan, model access, profile availability and applicable regional processing requirements in the Bedrock console. Do not substitute an external provider if access is not available; fix the AWS account/model configuration first.
 
-## BHASHINI
+## Transcribe and Polly
 
-The included adapter follows the official pipeline pattern and requires both:
+Audio input is captured in the browser, posted to FastAPI, stored in private S3 and submitted to Transcribe using a narrowly scoped Transcribe data-access role. Transcription jobs and results are group-scoped; extracted task updates remain drafts pending member confirmation. Polly returns audio for supported Hindi and Indian-English text. For Kannada, the UI keeps the response in Kannada text rather than claiming unsupported TTS.
 
-- an inference key provided through approved BHASHINI onboarding; and
-- the provider-issued pipeline compute configuration JSON.
+## SES
 
-The app currently exposes a text translation endpoint. It does not claim a production ASR/TTS pipeline has been provisioned. Configure language pairs and model services based on actual availability and test local accents, code-switching and number/date transcription with consented field audio.
+SES is optional. `AWS_SES_FROM_EMAIL` must identify a verified SES sender. An account in the SES sandbox can send only to verified recipient addresses; production sending access is a separate AWS approval. Invitations are not silently logged as sent if SES is unavailable.
 
-Keep the inference key and configuration on the backend. Never put them in Vite environment variables.
+## S3 retention
 
-## Groq order extraction
+The stack uses a private bucket with block-public-access controls and server-side encryption. The lifecycle policy expires raw voice input after 3 days, transcripts after 7 days, release archives after 7 days and database backups after 30 days. Review these periods against consent, audit, legal and pilot-retention requirements before use with real members.
 
-`GROQ_API_KEY` optionally enables structured extraction from buyer text using a configured model. It is used only for a draft; all extracted values require validation and leader review. If provider access fails or no key is configured, the LangGraph workflow uses a conservative local fallback. Provider data-retention and processing terms must be reviewed before using real buyer or member data.
+## Local development
 
-## Existing SHG platforms
+For local Bedrock/S3/voice testing, authenticate with AWS IAM Identity Center or an appropriately restricted developer profile. The AWS SDK default credential chain is used. Never commit AWS access keys. Production uses the EC2 role and does not read static keys from `.env`.
 
-The repository does not claim live integrations with LokOS, SHE-LEAPS, eSaras, GoCoop, GeM, ONDC, Amazon or Flipkart. These can be useful upstream/downstream channels, but production connectors require official API documentation, partner approval, OAuth/client credentials, rate limits, data-sharing terms and field mapping.
 
-For the first pilot, use controlled manual entry or a documented CSV import process approved by the SHG/federation. Maintain source and import timestamps.
+## Cross-Region processing and sensitive data
 
-## Payments
-
-The API supports group approval and reconciliation of a payment reference. It does not initiate UPI, IMPS, NEFT or bank payouts. A future payment integration must use an authorised payment provider/acquiring relationship, transaction webhooks, signature verification, idempotency, beneficiary verification and a tested reconciliation process. Sangath must not claim a ledger entry is proof of transfer.
-
-## Email
-
-Member invitations require SMTP configuration in production. Invitation tokens are random, stored as hashes, single-use and expire after three days. Do not expose invitation tokens through production API responses.
-
-## Integration acceptance checklist
-
-- [ ] Legal/contractual approval and data-sharing agreement.
-- [ ] Official API documentation and sandbox credentials.
-- [ ] Data mapping and provenance.
-- [ ] Least-privilege credentials and rotation.
-- [ ] Rate limit and retry policy.
-- [ ] Idempotency and reconciliation.
-- [ ] Error monitoring and manual fallback.
-- [ ] Consent and user notice updated.
+The default Nova Lite model identifier is the APAC inference profile. AWS may route model inference to one of its supported APAC destination Regions; Mumbai is included, but this is not a Mumbai-only or India-only data-residency guarantee. Order intake removes email, Indian mobile and IFSC-like bank identifiers before sending text to Bedrock. Agent-advisory evidence removes direct user/member identifiers. Never send Aadhaar, bank account details, identity documents or other sensitive personal records to model prompts or image analysis. If strict in-India processing is required, switch only after validating an in-Region Bedrock model in Mumbai and re-testing output quality.

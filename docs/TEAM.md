@@ -1,11 +1,11 @@
-# Team Sangath
+# Team SakhiSarthi
 
 - Mandeep Singh
 - Ayush Dixit
 - Jitenshi Gautam
 - Palak Singh
 
-Project: Sangath — Collective Work. Fair Earnings.
+Project: SakhiSarthi — Collective Work. Fair Earnings.
 
 Hackathon: Tech4Bharat 2026, Problem Statement 8.1, Youth & Women Empowerment.
 

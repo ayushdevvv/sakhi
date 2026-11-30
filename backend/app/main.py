@@ -1,18 +1,19 @@
 from __future__ import annotations
 from datetime import datetime, timezone, date, timedelta
 from uuid import uuid4
-import secrets, hashlib, smtplib, mimetypes, os
-from email.message import EmailMessage
+import secrets, hashlib, mimetypes, os
 from collections import defaultdict
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import csv
 import io
 
-from fastapi import FastAPI, Depends, HTTPException, status, Query, UploadFile, File
+from fastapi import FastAPI, Depends, HTTPException, status, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, StreamingResponse, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func, desc
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.security import verify_password, create_access_token, hash_password
@@ -23,19 +24,26 @@ from app.models.entities import (
     Organization, SHGGroup, User, MemberProfile, ProductTemplate, Buyer, Order,
     ProductionTask, TaskEvent, InventoryItem, InventoryMovement, QCInspection,
     LedgerEntry, Settlement, SettlementLine, Approval, AuditEvent, AgentRun, SyncMutation, Invitation, StoredFile, OnboardingRequest,
+    CommunityProfile, CommunityPost, CommunityApplication, ProductTemplateVersion, Supplier, SupplierQuote,
 )
 from app.schemas.api import (
     LoginRequest, TokenResponse, MemberCreate, MemberUpdate, TemplateCreate,
     OrderCreate, CostingRequest, ProgressUpdate, InspectionCreate, InspectionReview,
     SettlementApproval, PaymentConfirmation, AgentRunRequest, VoiceCommandRequest,
     SyncMutationIn, InventoryMovementIn, BuyerCreate, MemberInvite, AcceptInvite, OnboardingRequestCreate,
+    RegisterRequest, CommunityProfileUpdate, CommunityPostCreate,
+    CommunityApplicationCreate, CommunityApplicationUpdate, QualityEvidenceReviewRequest,
+    TemplateVersionCreate, SupplierCreate, SupplierQuoteCreate, OrderFileExtractRequest, SpeechSynthesisRequest,
 )
 from app.services.business import calculate_costing, generate_fair_allocation, calculate_rescue_plan, money_rupees
 from app.services.audit import audit
 from app.services.public_data import public_data_status, public_state_enterprises
 from app.agents.workflows import run_workflow
-from app.integrations.data_gov import fetch_nrlm_village_records
-from app.integrations.bhashini import translate_text, BhashiniNotConfigured
+from app.integrations.voice import (start_transcription, get_transcription, synthesize_speech,
+    VoiceServiceNotConfigured, VoiceJobNotFound, VoiceLanguageNotSupported)
+from app.integrations.storage import store_private_object, read_private_object, iter_private_object, storage_backend
+from app.integrations.bedrock import analyze_image_json, BedrockNotConfigured
+from app.agents.llm import AGENT_CATALOG, active_ai_provider
 
 
 app = FastAPI(
@@ -51,12 +59,21 @@ app.add_middleware(
     allow_origins=settings.cors_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Sangath-Workspace-Role", "X-Sangath-Demo-Role"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-SakhiSarthi-Workspace-Role", "X-SakhiSarthi-Demo-Role"],
 )
 
 
 def now_utc():
     return datetime.now(timezone.utc)
+
+
+def business_today():
+    """Availability is a local business-day declaration, not a permanent flag."""
+    return now_utc().astimezone(ZoneInfo("Asia/Kolkata")).date()
+
+
+def member_available_today(profile: MemberProfile) -> bool:
+    return bool(profile.available_today and profile.availability_date == business_today())
 
 
 def as_utc(value: datetime | None) -> datetime | None:
@@ -91,30 +108,35 @@ def log_audit(db: Session, user: User, action: str, entity_type: str, entity_id:
 
 
 def send_invitation_email(recipient: str, name: str, invite_url: str) -> None:
-    required = [settings.smtp_host, settings.smtp_user, settings.smtp_password, settings.smtp_from]
-    if not all(required):
-        raise RuntimeError("SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM are required to deliver production invitations")
-    message = EmailMessage()
-    message["Subject"] = "You are invited to join Sangath"
-    message["From"] = settings.smtp_from
-    message["To"] = recipient
-    message.set_content(
-        f"Namaste {name},\n\nYou have been invited to join your group's Sangath workspace. "
+    """Send invitations only through Amazon SES; no third-party SMTP fallback."""
+    if not settings.aws_ses_from_email:
+        raise RuntimeError("Configure AWS_SES_FROM_EMAIL with a verified Amazon SES identity before sending invitations.")
+    subject = "You are invited to join SakhiSarthi"
+    body = (
+        f"Namaste {name},\n\nYou have been invited to join your group's SakhiSarthi workspace. "
         f"Use this secure, one-time link within 3 days to set your password:\n{invite_url}\n\n"
-        "If you were not expecting this invitation, you can ignore this email.\n\nSangath Support"
+        "If you were not expecting this invitation, you can ignore this email.\n\nSakhiSarthi Support"
     )
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=20) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.send_message(message)
+    try:
+        import boto3
+        boto3.client("ses", region_name=settings.aws_region).send_email(
+            Source=settings.aws_ses_from_email,
+            Destination={"ToAddresses": [recipient]},
+            Message={
+                "Subject": {"Data": subject, "Charset": "UTF-8"},
+                "Body": {"Text": {"Data": body, "Charset": "UTF-8"}},
+            },
+        )
+    except Exception as exc:
+        raise RuntimeError(f"Amazon SES could not send the invitation: {type(exc).__name__}") from exc
 
 
 def ensure_role_workspaces(db: Session, organization_id: str, group_id: str, *, public_preview: bool = False):
     """Ensure role identities exist inside the correct synthetic workspace."""
-    buyer_name = "Sangath Sample Buyer" if public_preview else "Aarohan Retail"
-    buyer_email = "buyer@preview.sangath.invalid" if public_preview else "buyer@aarohanretail.invalid"
-    federation_email = "federation@preview.sangath.invalid" if public_preview else "federation@udaan.invalid"
-    federation_name = "Sangath Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
+    buyer_name = "SakhiSarthi Sample Buyer" if public_preview else "Aarohan Retail"
+    buyer_email = "buyer@preview.sakhisarthi.invalid" if public_preview else "buyer@aarohanretail.invalid"
+    federation_email = "federation@preview.sakhisarthi.invalid" if public_preview else "federation@udaan.invalid"
+    federation_name = "SakhiSarthi Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
     buyer = db.scalar(select(Buyer).where(Buyer.organization_id == organization_id, Buyer.name == buyer_name))
     if not buyer:
         buyer = Buyer(organization_id=organization_id, name=buyer_name, contact_name="Purchasing Desk",
@@ -138,13 +160,13 @@ def ensure_role_workspaces(db: Session, organization_id: str, group_id: str, *, 
 
 def seed_demo_data(db: Session, *, public_preview: bool = False):
     """Seed synthetic workspace data. Public preview data uses its own tenant and identities."""
-    leader_email = "leader@preview.sangath.invalid" if public_preview else "leader@sangath.demo"
+    leader_email = "leader@preview.sakhisarthi.invalid" if public_preview else "leader@sakhisarthi.demo"
     existing = db.scalar(select(User).where(User.email == leader_email))
     if existing:
         ensure_role_workspaces(db, existing.organization_id, existing.group_id, public_preview=public_preview)
         return
-    org_name = "Sangath Public Preview Network" if public_preview else "Udaan Federation"
-    group_name = "Sangath Sample Collective" if public_preview else "Udaan Mahila Self Help Group"
+    org_name = "SakhiSarthi Public Preview Network" if public_preview else "Udaan Federation"
+    group_name = "SakhiSarthi Sample Collective" if public_preview else "Udaan Mahila Self Help Group"
     village_name = "Sample Village" if public_preview else "Udaan Village"
     org = Organization(name=org_name, kind="federation", state="Uttar Pradesh", district="Barabanki")
     db.add(org)
@@ -153,14 +175,14 @@ def seed_demo_data(db: Session, *, public_preview: bool = False):
     db.add(group)
     db.flush()
     users: list[User] = []
-    identity_domain = "preview.sangath.invalid" if public_preview else "sangath.demo"
-    buyer_email = "buyer@preview.sangath.invalid" if public_preview else "buyer@aarohanretail.invalid"
-    federation_email = "federation@preview.sangath.invalid" if public_preview else "federation@udaan.invalid"
+    identity_domain = "preview.sakhisarthi.invalid" if public_preview else "sakhisarthi.demo"
+    buyer_email = "buyer@preview.sakhisarthi.invalid" if public_preview else "buyer@aarohanretail.invalid"
+    federation_email = "federation@preview.sakhisarthi.invalid" if public_preview else "federation@udaan.invalid"
     demo_users = [
-        (leader_email, "Uma Singh", "leader", "hi", secrets.token_urlsafe(32) if public_preview else "Leader@Sangath2026!"),
+        (leader_email, "Uma Singh", "leader", "hi", secrets.token_urlsafe(32) if public_preview else "Leader@SakhiSarthi2026!"),
         (f"treasurer@{identity_domain}", "Group Treasurer", "treasurer", "hi", secrets.token_urlsafe(32) if public_preview else "Treasurer@2026!"),
-        (f"member@{identity_domain}", "Sunita Devi", "member", "hi", secrets.token_urlsafe(32) if public_preview else "Member@Sangath2026!"),
-        (f"inspector@{identity_domain}", "QC Inspector", "inspector", "hi", secrets.token_urlsafe(32) if public_preview else "Inspector@Sangath2026!"),
+        (f"member@{identity_domain}", "Sunita Devi", "member", "hi", secrets.token_urlsafe(32) if public_preview else "Member@SakhiSarthi2026!"),
+        (f"inspector@{identity_domain}", "QC Inspector", "inspector", "hi", secrets.token_urlsafe(32) if public_preview else "Inspector@SakhiSarthi2026!"),
     ]
     for email, name, role, lang, password in demo_users:
         user = User(organization_id=org.id, group_id=group.id, email=email, full_name=name, role=role,
@@ -182,13 +204,13 @@ def seed_demo_data(db: Session, *, public_preview: bool = False):
         else:
             email = f"member{index+1}@{identity_domain}"
             user = User(organization_id=org.id, group_id=group.id, email=email, full_name=name, role="member",
-                        preferred_language=["hi", "kn", "en"][index % 3], password_hash=hash_password("Member@Sangath2026!"))
+                        preferred_language=["hi", "kn", "en"][index % 3], password_hash=hash_password("Member@SakhiSarthi2026!"))
             db.add(user)
             db.flush()
         profile = MemberProfile(user_id=user.id, group_id=group.id, member_code=f"UDN-{index+1:03d}",
                                 skills=skill_sets[index], skill_levels={s: 2 if s in skill_sets[index] else 1 for s in skill_sets[index]},
                                 available_hours_per_day=4 + (index % 3), capacity_per_day=30 + (index % 5) * 5,
-                                available_today=index != 11, preferred_work=skill_sets[index], verified_skills=skill_sets[index])
+                                available_today=index != 11, availability_date=business_today() if index != 11 else None, preferred_work=skill_sets[index], verified_skills=skill_sets[index])
         db.add(profile)
     template = ProductTemplate(
         organization_id=org.id, name="Reusable Cotton Cloth Bag", category="textile", unit="bags", version=1,
@@ -207,8 +229,8 @@ def seed_demo_data(db: Session, *, public_preview: bool = False):
                                      materials=[{"name": "Cotton base", "quantity_per_unit": 0.2, "unit": "metre"}],
                                      qc_checks=[{"name": "Pattern alignment", "stage": "embroidery"}, {"name": "Stitch finish", "stage": "finishing"}], instructions={})
     db.add_all([template, pouch_template])
-    buyer_name = "Sangath Sample Buyer" if public_preview else "Aarohan Retail"
-    federation_name = "Sangath Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
+    buyer_name = "SakhiSarthi Sample Buyer" if public_preview else "Aarohan Retail"
+    federation_name = "SakhiSarthi Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
     buyer = Buyer(organization_id=org.id, name=buyer_name, contact_name="Purchasing Desk", email=buyer_email, verified=False)
     db.add(buyer)
     db.flush()
@@ -266,10 +288,18 @@ def startup():
             raise RuntimeError("Production requires a unique SECRET_KEY of at least 32 characters")
         if settings.seed_demo or settings.demo_mode:
             raise RuntimeError("Production must run with SEED_DEMO=false and DEMO_MODE=false")
-        if settings.database_url.startswith("sqlite"):
+        if settings.effective_database_url.startswith("sqlite"):
             raise RuntimeError("Production requires PostgreSQL; SQLite is supported only for local development")
-        if not settings.langgraph_checkpoint_url:
-            raise RuntimeError("Production requires LANGGRAPH_CHECKPOINT_URL for durable LangGraph state")
+        if not settings.effective_checkpoint_url:
+            raise RuntimeError("Production requires durable PostgreSQL LangGraph checkpoints")
+        if not settings.aws_bedrock_enabled or not settings.bedrock_model_id:
+            raise RuntimeError("Production requires Amazon Bedrock. Configure AWS_BEDROCK_ENABLED=true and BEDROCK_MODEL_ID.")
+        if not settings.aws_s3_bucket:
+            raise RuntimeError("Production requires a private Amazon S3 bucket for media and evidence.")
+        if not settings.aws_transcribe_enabled or not settings.aws_transcribe_role_arn:
+            raise RuntimeError("Production requires the Amazon Transcribe role and AWS_TRANSCRIBE_ENABLED=true.")
+        if not settings.aws_polly_enabled:
+            raise RuntimeError("Production requires Amazon Polly to be enabled for supported-language audio statements.")
         # Production schema is managed exclusively through `alembic upgrade head`.
         # Optional public workspace data is a separate synthetic tenant; it never
         # enables DEMO_MODE or SEED_DEMO and is read-only without authentication.
@@ -285,9 +315,12 @@ def startup():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "sangath-api", "environment": settings.environment,
+    return {"status": "ok", "service": "sakhisarthi-api", "environment": settings.environment,
             "time": now_utc().isoformat(), "demo_mode": settings.demo_mode,
-            "seed_demo": settings.seed_demo, "public_workspace_mode": settings.public_workspace_mode}
+            "seed_demo": settings.seed_demo, "public_workspace_mode": settings.public_workspace_mode,
+            "ai_provider": active_ai_provider(), "storage_backend": storage_backend(),
+            "voice_input": "amazon_transcribe" if settings.aws_transcribe_enabled else "disabled",
+            "voice_output": "amazon_polly" if settings.aws_polly_enabled else "disabled"}
 
 
 @app.get(settings.api_v1_prefix + "/workspace/session")
@@ -299,18 +332,18 @@ def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_
     if not (public_preview or local_demo):
         raise HTTPException(status_code=404, detail="Direct workspace entry is disabled")
     public_accounts = {
-        "leader": "leader@preview.sangath.invalid",
-        "treasurer": "treasurer@preview.sangath.invalid",
-        "member": "member@preview.sangath.invalid",
-        "inspector": "inspector@preview.sangath.invalid",
-        "buyer": "buyer@preview.sangath.invalid",
-        "federation": "federation@preview.sangath.invalid",
+        "leader": "leader@preview.sakhisarthi.invalid",
+        "treasurer": "treasurer@preview.sakhisarthi.invalid",
+        "member": "member@preview.sakhisarthi.invalid",
+        "inspector": "inspector@preview.sakhisarthi.invalid",
+        "buyer": "buyer@preview.sakhisarthi.invalid",
+        "federation": "federation@preview.sakhisarthi.invalid",
     }
     local_accounts = {
-        "leader": "leader@sangath.demo",
-        "treasurer": "treasurer@sangath.demo",
-        "member": "member@sangath.demo",
-        "inspector": "inspector@sangath.demo",
+        "leader": "leader@sakhisarthi.demo",
+        "treasurer": "treasurer@sakhisarthi.demo",
+        "member": "member@sakhisarthi.demo",
+        "inspector": "inspector@sakhisarthi.demo",
         "buyer": "buyer@aarohanretail.invalid",
         "federation": "federation@udaan.invalid",
     }
@@ -328,7 +361,7 @@ def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_
         raise HTTPException(status_code=503, detail=detail)
     result = model_dict_user(user)
     if public_preview:
-        result.update({"public_preview": True, "read_only": True, "workspace_label": "Sangath public workspace"})
+        result.update({"public_preview": True, "read_only": True, "workspace_label": "SakhiSarthi public workspace"})
     return result
 
 
@@ -352,7 +385,7 @@ def create_onboarding_request(payload: OnboardingRequestCreate, db: Session = De
     db.add(request)
     db.commit()
     return {"id": request.id, "status": request.status,
-            "message": "Your request has been received. A Sangath coordinator will contact you."}
+            "message": "Your request has been received. A SakhiSarthi coordinator will contact you."}
 
 
 @app.get(settings.api_v1_prefix + "/buyer/workspace")
@@ -426,9 +459,277 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     return {"access_token": token, "user": model_dict_user(user)}
 
 
+@app.post(settings.api_v1_prefix + "/auth/register", response_model=TokenResponse, status_code=201)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+    """Create a real, immediately usable account and return its JWT session.
+
+    Self-registration is intentionally limited to group leaders and independent
+    workers. Buyer and federation access still requires an organisation-level
+    invitation because those roles can see commercially sensitive records.
+    """
+    email = str(payload.email).strip().lower()
+    if db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Sign in instead.")
+
+    state = (payload.state or "").strip()
+    district = (payload.district or "").strip()
+    if payload.role == "leader":
+        org_name = (payload.organization_name or "").strip()
+        if len(org_name) < 2:
+            raise HTTPException(status_code=422, detail="Enter your SHG or organisation name to create a leader workspace.")
+        group_name = (payload.group_name or org_name).strip()[:180]
+        organization = Organization(name=org_name, kind="shg", state=state, district=district)
+        db.add(organization)
+        db.flush()
+        group = SHGGroup(
+            organization_id=organization.id, name=group_name, village="", block="",
+            district=district, state=state, member_count=0,
+        )
+        db.add(group)
+        db.flush()
+    else:
+        # A shared, empty network gives independent workers a place to build a
+        # profile before they are invited into a particular SHG.
+        organization = db.scalar(select(Organization).where(Organization.name == "SakhiSarthi Community", Organization.kind == "community"))
+        if not organization:
+            organization = Organization(name="SakhiSarthi Community", kind="community", state="", district="")
+            db.add(organization)
+            db.flush()
+        group = db.scalar(select(SHGGroup).where(
+            SHGGroup.organization_id == organization.id,
+            SHGGroup.name == "Independent Workers",
+        ))
+        if not group:
+            group = SHGGroup(
+                organization_id=organization.id, name="Independent Workers", village="", block="",
+                district="", state="", member_count=0,
+            )
+            db.add(group)
+            db.flush()
+
+    user = User(
+        organization_id=organization.id, group_id=group.id, email=email,
+        full_name=payload.full_name.strip(), password_hash=hash_password(payload.password),
+        role=payload.role, preferred_language="en", phone=(payload.phone or "").strip() or None,
+    )
+    db.add(user)
+    db.flush()
+    db.add(CommunityProfile(user_id=user.id, state=state or None, skills=[], work_samples=[], available_for_work=False, profile_visible=False))
+    if payload.role == "member":
+        db.add(MemberProfile(
+            user_id=user.id, group_id=group.id, member_code=f"SNG-{uuid4().hex[:8].upper()}",
+            skills=[], skill_levels={}, available_hours_per_day=0, capacity_per_day=0,
+            available_today=False, preferred_work=[], verified_skills=[],
+        ))
+        group.member_count = int(group.member_count or 0) + 1
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.scalar(select(User.id).where(User.email == email)):
+            raise HTTPException(status_code=409, detail="An account with this email already exists. Sign in instead.")
+        raise HTTPException(status_code=409, detail="This account could not be created because of a conflicting record. Review the details and try again.")
+    db.refresh(user)
+    token = create_access_token(user.id, user.role, user.group_id)
+    return {"access_token": token, "user": model_dict_user(user)}
+
+
 @app.get(settings.api_v1_prefix + "/auth/me")
 def me(user: User = Depends(get_current_user)):
     return model_dict_user(user)
+
+
+def _safe_external_url(value: str | None) -> str | None:
+    if not value:
+        return None
+    url = value.strip()
+    if not (url.startswith("https://") or url.startswith("http://")):
+        raise HTTPException(status_code=422, detail="Links must start with https:// or http://")
+    return url
+
+
+def _community_profile(db: Session, user: User) -> CommunityProfile:
+    profile = db.scalar(select(CommunityProfile).where(CommunityProfile.user_id == user.id))
+    if not profile:
+        profile = CommunityProfile(user_id=user.id, skills=[], work_samples=[])
+        db.add(profile)
+        db.flush()
+    return profile
+
+
+@app.get(settings.api_v1_prefix + "/community/profile")
+def get_community_profile(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    profile = _community_profile(db, user)
+    db.commit()
+    return {
+        "id": user.id, "full_name": user.full_name, "role": user.role,
+        "email": user.email, "phone": user.phone, "bio": profile.bio,
+        "city": profile.city, "state": profile.state, "skills": profile.skills or [],
+        "work_samples": profile.work_samples or [], "available_for_work": profile.available_for_work,
+        "profile_visible": profile.profile_visible,
+    }
+
+
+@app.patch(settings.api_v1_prefix + "/community/profile")
+def update_community_profile(payload: CommunityProfileUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    profile = _community_profile(db, user)
+    values = payload.model_dump(exclude_unset=True)
+    if "full_name" in values and values["full_name"] is not None:
+        user.full_name = values.pop("full_name").strip()
+    if "skills" in values and values["skills"] is not None:
+        values["skills"] = list(dict.fromkeys(s.strip()[:60] for s in values["skills"] if s.strip()))[:30]
+    if "work_samples" in values and values["work_samples"] is not None:
+        samples = []
+        for sample in values["work_samples"]:
+            row = sample.model_dump()
+            row["url"] = _safe_external_url(row.get("url"))
+            samples.append(row)
+        values["work_samples"] = samples
+    for key, value in values.items():
+        setattr(profile, key, value)
+    db.commit()
+    return get_community_profile(db, user)
+
+
+@app.get(settings.api_v1_prefix + "/community/feed")
+def community_feed(db: Session = Depends(get_db), user: User = Depends(get_current_user), limit: int = Query(default=40, ge=1, le=100)):
+    rows = db.execute(
+        select(CommunityPost, User, CommunityProfile)
+        .join(User, User.id == CommunityPost.author_id)
+        .join(CommunityProfile, CommunityProfile.user_id == User.id)
+        .where(CommunityPost.is_active.is_(True), User.is_active.is_(True), CommunityProfile.profile_visible.is_(True))
+        .order_by(desc(CommunityPost.created_at)).limit(limit)
+    ).all()
+    return [{
+        "id": post.id, "post_type": post.post_type, "title": post.title, "body": post.body,
+        "skills": post.skills or [], "work_sample_url": post.work_sample_url,
+        "created_at": post.created_at.isoformat(),
+        "author": {"id": author.id, "full_name": author.full_name, "role": author.role,
+                   "city": profile.city, "state": profile.state},
+    } for post, author, profile in rows]
+
+
+@app.post(settings.api_v1_prefix + "/community/posts", status_code=201)
+def create_community_post(payload: CommunityPostCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    profile = _community_profile(db, user)
+    post = CommunityPost(
+        author_id=user.id, post_type=payload.post_type, title=payload.title.strip(),
+        body=payload.body.strip(),
+        skills=list(dict.fromkeys(s.strip()[:60] for s in payload.skills if s.strip()))[:20],
+        work_sample_url=_safe_external_url(payload.work_sample_url),
+    )
+    # Publishing a post explicitly opts the author into community visibility;
+    # email and phone remain private.
+    profile.profile_visible = True
+    db.add(post)
+    db.commit()
+    db.refresh(post)
+    return {"id": post.id, "status": "published", "created_at": post.created_at.isoformat()}
+
+
+@app.post(settings.api_v1_prefix + "/community/posts/{post_id}/apply", status_code=201)
+def apply_to_hiring_post(post_id: str, payload: CommunityApplicationCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    post = db.get(CommunityPost, post_id)
+    if not post or not post.is_active or post.post_type != "hiring":
+        raise HTTPException(status_code=404, detail="Hiring post not found")
+    if post.author_id == user.id:
+        raise HTTPException(status_code=409, detail="You cannot apply to your own hiring post.")
+    existing = db.scalar(select(CommunityApplication).where(
+        CommunityApplication.post_id == post_id,
+        CommunityApplication.applicant_id == user.id,
+    ))
+    if existing:
+        raise HTTPException(status_code=409, detail="You have already responded to this opportunity.")
+    application = CommunityApplication(post_id=post_id, applicant_id=user.id, message=(payload.message or "").strip() or None)
+    db.add(application)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="You have already responded to this opportunity.")
+    db.refresh(application)
+    return {"id": application.id, "status": application.status, "created_at": application.created_at.isoformat()}
+
+
+@app.get(settings.api_v1_prefix + "/community/applications")
+def community_applications(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    outgoing_rows = db.execute(
+        select(CommunityApplication, CommunityPost)
+        .join(CommunityPost, CommunityPost.id == CommunityApplication.post_id)
+        .where(CommunityApplication.applicant_id == user.id)
+        .order_by(desc(CommunityApplication.created_at))
+    ).all()
+    incoming_rows = db.execute(
+        select(CommunityApplication, CommunityPost, User)
+        .join(CommunityPost, CommunityPost.id == CommunityApplication.post_id)
+        .join(User, User.id == CommunityApplication.applicant_id)
+        .where(CommunityPost.author_id == user.id)
+        .order_by(desc(CommunityApplication.created_at))
+    ).all()
+    return {
+        "outgoing": [{
+            "id": application.id, "post_id": post.id, "title": post.title,
+            "message": application.message, "status": application.status,
+            "created_at": application.created_at.isoformat(),
+        } for application, post in outgoing_rows],
+        "incoming": [{
+            "id": application.id, "post_id": post.id, "title": post.title,
+            "applicant": {"id": applicant.id, "full_name": applicant.full_name, "role": applicant.role},
+            "message": application.message, "status": application.status,
+            "created_at": application.created_at.isoformat(),
+        } for application, post, applicant in incoming_rows],
+    }
+
+
+@app.patch(settings.api_v1_prefix + "/community/applications/{application_id}")
+def update_community_application(application_id: str, payload: CommunityApplicationUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    application = db.get(CommunityApplication, application_id)
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
+    post = db.get(CommunityPost, application.post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="Hiring post not found")
+    if user.id == application.applicant_id:
+        if payload.status != "withdrawn":
+            raise HTTPException(status_code=403, detail="Applicants can only withdraw their own application.")
+    elif user.id == post.author_id:
+        if payload.status == "withdrawn":
+            raise HTTPException(status_code=400, detail="Only the applicant can withdraw an application.")
+    else:
+        raise HTTPException(status_code=404, detail="Application not found")
+    application.status = payload.status
+    db.commit()
+    return {"id": application.id, "status": application.status}
+
+
+@app.get(settings.api_v1_prefix + "/community/workers")
+def community_workers(db: Session = Depends(get_db), user: User = Depends(get_current_user), limit: int = Query(default=60, ge=1, le=100)):
+    rows = db.execute(
+        select(User, CommunityProfile)
+        .join(CommunityProfile, CommunityProfile.user_id == User.id)
+        .where(User.is_active.is_(True), CommunityProfile.profile_visible.is_(True))
+        .order_by(desc(CommunityProfile.available_for_work), User.full_name).limit(limit)
+    ).all()
+    return [{
+        "id": person.id, "full_name": person.full_name, "role": person.role,
+        "bio": profile.bio, "city": profile.city, "state": profile.state,
+        "skills": profile.skills or [], "work_samples": profile.work_samples or [],
+        "available_for_work": profile.available_for_work,
+    } for person, profile in rows]
+
+
+@app.get(settings.api_v1_prefix + "/community/passbook")
+def community_passbook(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    entries = db.scalars(select(LedgerEntry).where(LedgerEntry.member_id == user.id).order_by(desc(LedgerEntry.created_at))).all()
+    earned = sum(row.amount_paise for row in entries if row.entry_type == "earned")
+    paid = abs(sum(row.amount_paise for row in entries if row.entry_type == "payout"))
+    return {
+        "total_earned_paise": earned, "total_paid_paise": paid,
+        "pending_paise": max(0, earned - paid),
+        "entries": [{"id": row.id, "type": row.entry_type, "description": row.description,
+                     "amount_paise": row.amount_paise, "created_at": row.created_at.isoformat()}
+                    for row in entries],
+    }
 
 
 @app.get(settings.api_v1_prefix + "/dashboard")
@@ -442,6 +743,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require_roles(
     paid = abs(db.scalar(select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(LedgerEntry.group_id == group_id, LedgerEntry.entry_type == "payout")) or 0)
     progress_units = 0
     ordered = sum(o.quantity for o in active_orders)
+    completion_by_order = {}
     for active_order in active_orders:
         order_tasks = [t for t in tasks if t.order_id == active_order.id]
         template_for_order = db.get(ProductTemplate, active_order.template_id) if active_order.template_id else None
@@ -451,16 +753,27 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require_roles(
             stage_accepted = sum(t.accepted_quantity for t in order_tasks if t.operation == operation)
             stage_ratios.append(min(1.0, stage_accepted / max(1, active_order.quantity)))
         order_ratio = min(stage_ratios) if stage_ratios else min(1.0, sum(t.accepted_quantity for t in order_tasks) / max(1, active_order.quantity))
+        completion_by_order[active_order.id] = round(order_ratio * 100, 1)
         progress_units += round(active_order.quantity * order_ratio)
     completed = progress_units
     at_risk = sum(1 for o in active_orders if o.deadline and (as_utc(o.deadline) - now_utc()).total_seconds() < 5 * 86400 and o.status not in ("ready_for_dispatch", "delivered"))
+    group = db.get(SHGGroup, group_id)
+    recent_orders = []
+    for order in orders[:6]:
+        buyer = db.get(Buyer, order.buyer_id) if order.buyer_id else None
+        recent_orders.append({
+            "id": order.id, "code": order.order_code, "product": order.product_name,
+            "buyer": buyer.name if buyer else None, "quantity": order.quantity,
+            "status": order.status, "deadline": order.deadline.isoformat() if order.deadline else None,
+            "completion_pct": completion_by_order.get(order.id, 0),
+        })
     return {
-        "group": {"id": group_id, "name": db.get(SHGGroup, group_id).name if db.get(SHGGroup, group_id) else "SHG"},
-        "metrics": {"active_orders": len(active_orders), "total_members": len(members), "available_today": sum(1 for m in members if m.available_today),
+        "group": {"id": group_id, "name": group.name if group else "SHG"},
+        "metrics": {"active_orders": len(active_orders), "total_members": len(members), "available_today": sum(1 for m in members if member_available_today(m)),
                     "accepted_units": completed, "ordered_units": ordered, "completion_pct": round(completed / max(1, ordered) * 100, 1),
                     "orders_at_risk": at_risk, "pending_earnings_paise": max(0, pending_payout - paid),
                     "pending_earnings_rupees": money_rupees(max(0, pending_payout - paid))},
-        "orders": [{"id": o.id, "code": o.order_code, "product": o.product_name, "quantity": o.quantity, "status": o.status, "deadline": o.deadline.isoformat() if o.deadline else None} for o in orders[:6]],
+        "orders": recent_orders,
         "tasks_at_risk": [{"id": t.id, "operation": t.operation, "planned": t.planned_quantity, "completed": t.completed_quantity, "member": db.get(User, t.assigned_user_id).full_name if db.get(User, t.assigned_user_id) else "Member"} for t in tasks if t.completed_quantity < t.planned_quantity][:5],
     }
 
@@ -471,7 +784,7 @@ def list_members(db: Session = Depends(get_db), user: User = Depends(require_rol
     rows = db.execute(select(MemberProfile, User).join(User, User.id == MemberProfile.user_id).where(MemberProfile.group_id == group_id).order_by(User.full_name)).all()
     return [{"id": u.id, "profile_id": p.id, "name": u.full_name, "email": u.email, "role": u.role, "member_code": p.member_code,
              "skills": p.skills, "skill_levels": p.skill_levels, "available_hours_per_day": p.available_hours_per_day,
-             "capacity_per_day": p.capacity_per_day, "available_today": p.available_today, "preferred_language": u.preferred_language,
+             "capacity_per_day": p.capacity_per_day, "available_today": member_available_today(p), "preferred_language": u.preferred_language,
              "preferred_work": p.preferred_work} for p, u in rows]
 
 
@@ -488,7 +801,7 @@ def create_member(payload: MemberInvite, db: Session = Depends(get_db), user: Us
     db.add(new_user)
     db.flush()
     profile = MemberProfile(user_id=new_user.id, group_id=user.group_id, member_code=payload.member_code or f"MEM-{uuid4().hex[:6].upper()}",
-                            skills=payload.skills, capacity_per_day=payload.capacity_per_day, available_hours_per_day=payload.available_hours_per_day)
+                            skills=payload.skills, capacity_per_day=payload.capacity_per_day, available_hours_per_day=payload.available_hours_per_day, available_today=False)
     db.add(profile)
     invitation = Invitation(organization_id=user.organization_id, group_id=user.group_id, user_id=new_user.id, email=email,
                             token_hash=token_hash, expires_at=now_utc() + timedelta(days=3))
@@ -503,7 +816,7 @@ def create_member(payload: MemberInvite, db: Session = Depends(get_db), user: Us
             send_invitation_email(email, payload.full_name, invite_url)
         except Exception as exc:
             db.rollback()
-            raise HTTPException(503, f"Invitation email could not be delivered: {type(exc).__name__}. Configure SMTP before inviting members.")
+            raise HTTPException(503, f"Invitation email could not be delivered: {type(exc).__name__}. Configure a verified Amazon SES sender identity before inviting members.")
     db.commit()
     response = {"id": new_user.id, "profile_id": profile.id, "name": new_user.full_name, "member_code": profile.member_code,
                 "invite_expires_at": invitation.expires_at.isoformat(), "delivery": "email" if settings.is_production else "development_link"}
@@ -557,27 +870,143 @@ def update_member(member_id: str, payload: MemberUpdate, db: Session = Depends(g
     for key, value in data.items():
         if profile and hasattr(profile, key):
             setattr(profile, key, value)
+            if key == "available_today":
+                profile.availability_date = business_today()
     log_audit(db, user, "member.updated", "user", member_id, {"fields": list(payload.model_fields_set)})
     db.commit()
     return {"ok": True}
 
 
+@app.get(settings.api_v1_prefix + "/members/me/availability")
+def get_my_availability(db: Session = Depends(get_db), user: User = Depends(require_roles("member"))):
+    profile = db.scalar(select(MemberProfile).where(MemberProfile.user_id == user.id, MemberProfile.group_id == user.group_id))
+    if not profile:
+        raise HTTPException(404, "Member profile not found")
+    return {"available_today": member_available_today(profile), "available_hours_per_day": profile.available_hours_per_day, "capacity_per_day": profile.capacity_per_day, "availability_date": profile.availability_date.isoformat() if profile.availability_date else None}
+
+
+@app.patch(settings.api_v1_prefix + "/members/me/availability")
+def update_my_availability(payload: MemberUpdate, db: Session = Depends(get_db), user: User = Depends(require_roles("member"))):
+    if payload.available_today is None or payload.model_fields_set != {"available_today"}:
+        raise HTTPException(422, "Provide only the available_today field")
+    profile = db.scalar(select(MemberProfile).where(MemberProfile.user_id == user.id, MemberProfile.group_id == user.group_id))
+    if not profile:
+        raise HTTPException(404, "Member profile not found")
+    profile.available_today = payload.available_today
+    profile.availability_date = business_today()
+    log_audit(db, user, "member.availability_updated", "member_profile", profile.id, {"available_today": profile.available_today})
+    db.commit()
+    return {"available_today": member_available_today(profile), "availability_date": profile.availability_date.isoformat() if profile.availability_date else None}
+
+
 @app.get(settings.api_v1_prefix + "/templates")
 def list_templates(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     rows = db.scalars(select(ProductTemplate).where(ProductTemplate.organization_id == user.organization_id, ProductTemplate.is_active.is_(True))).all()
-    return [{"id": t.id, "name": t.name, "category": t.category, "unit": t.unit, "version": t.version,
-             "operations": t.operations, "materials": t.materials, "qc_checks": t.qc_checks, "instructions": t.instructions} for t in rows]
+    results = []
+    for t in rows:
+        version_row = db.scalar(select(ProductTemplateVersion).where(ProductTemplateVersion.template_id == t.id).order_by(desc(ProductTemplateVersion.version)))
+        schema = version_row.schema_json if version_row else {"unit": t.unit, "operations": t.operations, "materials": t.materials, "qc_checks": t.qc_checks, "instructions": t.instructions}
+        results.append({"id": t.id, "name": t.name, "category": t.category, "unit": schema.get("unit", t.unit),
+                        "version": version_row.version if version_row else t.version, "version_id": version_row.id if version_row else None,
+                        "operations": schema.get("operations", []), "materials": schema.get("materials", []),
+                        "qc_checks": schema.get("qc_checks", []), "instructions": schema.get("instructions", {})})
+    return results
 
 
 @app.post(settings.api_v1_prefix + "/templates")
 def create_template(payload: TemplateCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin"))):
+    issues = validate_template_schema(payload.model_dump())
+    if issues:
+        raise HTTPException(422, {"message": "Template is not valid", "issues": issues})
     template = ProductTemplate(organization_id=user.organization_id, name=payload.name, category=payload.category, unit=payload.unit,
                                operations=payload.operations, materials=payload.materials, qc_checks=payload.qc_checks, instructions=payload.instructions)
     db.add(template)
     db.flush()
-    log_audit(db, user, "template.created", "product_template", template.id, {"name": template.name})
+    template_version = ProductTemplateVersion(
+        template_id=template.id, version=1, created_by=user.id,
+        schema_json={"unit": template.unit, "operations": template.operations, "materials": template.materials,
+                     "qc_checks": template.qc_checks, "instructions": template.instructions},
+    )
+    db.add(template_version)
+    log_audit(db, user, "template.created", "product_template", template.id, {"name": template.name, "version": 1})
     db.commit()
-    return {"id": template.id, "name": template.name, "version": template.version}
+    return {"id": template.id, "name": template.name, "version": 1, "version_id": template_version.id}
+
+
+@app.get(settings.api_v1_prefix + "/product-categories")
+def product_categories(user: User = Depends(get_current_user)):
+    return [
+        {"key": "food", "name": "Food processing", "materials": "Ingredients, recipes, packaging", "checks": "Batch, hygiene, seal, expiry"},
+        {"key": "textile", "name": "Textiles & garments", "materials": "Fabric, thread, trims", "checks": "Measurements, stitching, finishing"},
+        {"key": "handicraft", "name": "Handicrafts", "materials": "Raw materials, components, designs", "checks": "Dimensions, finish, structural integrity"},
+        {"key": "other", "name": "Other enterprise", "materials": "Custom materials and BOM", "checks": "Template-defined checkpoints"},
+    ]
+
+
+@app.get(settings.api_v1_prefix + "/templates/{template_id}")
+def get_template(template_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    template = db.get(ProductTemplate, template_id)
+    if not template or template.organization_id != user.organization_id:
+        raise HTTPException(404, "Product template not found")
+    versions = db.scalars(select(ProductTemplateVersion).where(ProductTemplateVersion.template_id == template.id).order_by(desc(ProductTemplateVersion.version))).all()
+    return {"id": template.id, "name": template.name, "category": template.category, "versions": [
+        {"id": v.id, "version": v.version, "schema": v.schema_json, "created_at": v.created_at.isoformat()} for v in versions
+    ]}
+
+
+@app.post(settings.api_v1_prefix + "/templates/{template_id}/versions", status_code=201)
+def create_template_version(template_id: str, payload: TemplateVersionCreate, db: Session = Depends(get_db),
+                           user: User = Depends(require_roles("leader", "group_admin"))):
+    template = db.get(ProductTemplate, template_id)
+    if not template or template.organization_id != user.organization_id:
+        raise HTTPException(404, "Product template not found")
+    schema = payload.model_dump()
+    issues = validate_template_schema(schema)
+    if issues:
+        raise HTTPException(422, {"message": "Template is not valid", "issues": issues})
+    version_number = int(template.version or 1) + 1
+    version_row = ProductTemplateVersion(template_id=template.id, version=version_number, schema_json=schema, created_by=user.id)
+    template.version = version_number
+    template.unit = payload.unit
+    template.operations = payload.operations
+    template.materials = payload.materials
+    template.qc_checks = payload.qc_checks
+    template.instructions = payload.instructions
+    db.add(version_row)
+    log_audit(db, user, "template.version_created", "product_template", template.id, {"version": version_number})
+    db.commit()
+    return {"id": version_row.id, "template_id": template.id, "version": version_number, "schema": schema}
+
+
+def validate_template_schema(schema: dict) -> list[str]:
+    issues = []
+    operations = schema.get("operations", [])
+    if not operations:
+        issues.append("At least one production operation is required.")
+    for index, operation in enumerate(operations):
+        name = operation.get("name") or operation.get("operation")
+        if not name:
+            issues.append(f"Operation {index + 1} needs a name.")
+        if int(operation.get("rate_paise", 0) or 0) <= 0:
+            issues.append(f"Operation {index + 1} needs a positive agreed labour rate in paise.")
+    for index, material in enumerate(schema.get("materials", [])):
+        if not material.get("name"):
+            issues.append(f"Material {index + 1} needs a name.")
+    for index, check in enumerate(schema.get("qc_checks", [])):
+        if not (check.get("name") or check.get("description")):
+            issues.append(f"Quality check {index + 1} needs a name or description.")
+    return issues
+
+
+@app.post(settings.api_v1_prefix + "/templates/{template_id}/validate")
+def validate_template(template_id: str, payload: TemplateVersionCreate, db: Session = Depends(get_db),
+                      user: User = Depends(require_roles("leader", "group_admin"))):
+    template = db.get(ProductTemplate, template_id)
+    if not template or template.organization_id != user.organization_id:
+        raise HTTPException(404, "Product template not found")
+    schema = payload.model_dump()
+    issues = validate_template_schema(schema)
+    return {"valid": not issues, "issues": issues, "normalized_schema": schema}
 
 
 @app.get(settings.api_v1_prefix + "/buyers")
@@ -608,7 +1037,9 @@ def list_orders(status_filter: str | None = Query(default=None, alias="status"),
         buyer = db.get(Buyer, o.buyer_id) if o.buyer_id else None
         order_tasks = db.scalars(select(ProductionTask).where(ProductionTask.order_id == o.id)).all()
         template = db.get(ProductTemplate, o.template_id) if o.template_id else None
-        operations = [str(op.get("name") or op.get("operation") or "") for op in (template.operations if template else [])]
+        snapshot = db.get(ProductTemplateVersion, o.template_version_id) if o.template_version_id else None
+        template_schema = snapshot.schema_json if snapshot else ({"operations": template.operations} if template else {})
+        operations = [str(op.get("name") or op.get("operation") or "") for op in template_schema.get("operations", [])]
         ratios = [min(1.0, sum(t.accepted_quantity for t in order_tasks if t.operation == op) / max(1, o.quantity)) for op in operations]
         completion = min(ratios) if ratios else min(1.0, sum(t.accepted_quantity for t in order_tasks) / max(1, o.quantity))
         output.append({"id": o.id, "order_code": o.order_code, "product_name": o.product_name, "category": o.category,
@@ -622,17 +1053,20 @@ def list_orders(status_filter: str | None = Query(default=None, alias="status"),
 
 @app.post(settings.api_v1_prefix + "/orders")
 def create_order(payload: OrderCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin"))):
+    template_version = None
     if payload.template_id:
         template = db.get(ProductTemplate, payload.template_id)
         if not template or template.organization_id != user.organization_id:
             raise HTTPException(404, "Product template not found")
+        template_version = db.scalar(select(ProductTemplateVersion).where(ProductTemplateVersion.template_id == template.id).order_by(desc(ProductTemplateVersion.version)))
     buyer = db.scalar(select(Buyer).where(Buyer.organization_id == user.organization_id, Buyer.name == payload.buyer_name))
     if not buyer:
         buyer = Buyer(organization_id=user.organization_id, name=payload.buyer_name, verified=False)
         db.add(buyer)
         db.flush()
     order = Order(organization_id=user.organization_id, group_id=user.group_id, buyer_id=buyer.id, template_id=payload.template_id,
-                  order_code="SG-" + uuid4().hex[:8].upper(), product_name=payload.product_name, category=payload.category,
+                  template_version_id=template_version.id if template_version else None,
+                  order_code="SS-" + uuid4().hex[:8].upper(), product_name=payload.product_name, category=payload.category,
                   quantity=payload.quantity, unit=payload.unit, deadline=payload.deadline, specifications=payload.specifications,
                   source=payload.source, created_by=user.id)
     db.add(order)
@@ -702,8 +1136,47 @@ def accept_quote(order_id: str, db: Session = Depends(get_db), user: User = Depe
     return {"ok": True, "status": order.status}
 
 
+def _group_member_workload(db: Session, group_id: str, exclude_order_id: str | None = None) -> dict[str, dict[str, float]]:
+    """Return approved, member-accepted outstanding work by member.
+
+    For hour-based members, remaining task quantities are converted to minutes
+    using the task's immutable order-template snapshot. For unit-capacity
+    members, outstanding units are tracked separately.
+    """
+    query = select(ProductionTask, Order).join(Order, Order.id == ProductionTask.order_id).where(
+        ProductionTask.group_id == group_id,
+        ProductionTask.approval_status == "approved",
+        ProductionTask.member_accepted.is_(True),
+        ProductionTask.status.in_(["accepted", "in_progress", "rework_required", "submitted"]),
+    )
+    if exclude_order_id:
+        query = query.where(ProductionTask.order_id != exclude_order_id)
+    rows = db.execute(query).all()
+    snapshots: dict[str, dict] = {}
+    workload: dict[str, dict[str, float]] = {}
+    for task, task_order in rows:
+        remaining = max(0, int(task.planned_quantity or 0) - int(task.completed_quantity or 0))
+        if remaining <= 0:
+            continue
+        member = workload.setdefault(task.assigned_user_id, {"committed_minutes": 0.0, "committed_work_units": 0.0})
+        member["committed_work_units"] += remaining
+        snapshot = snapshots.get(task_order.template_version_id or "")
+        if snapshot is None and task_order.template_version_id:
+            version_row = db.get(ProductTemplateVersion, task_order.template_version_id)
+            snapshot = (version_row.schema_json if version_row else {}) or {}
+            snapshots[task_order.template_version_id] = snapshot
+        if not snapshot:
+            template = db.get(ProductTemplate, task_order.template_id) if task_order.template_id else None
+            snapshot = {"operations": template.operations if template else []}
+        operation = next((item for item in snapshot.get("operations", [])
+                          if str(item.get("name") or item.get("operation") or "").strip().lower() == task.operation.strip().lower()), {})
+        minutes_per_unit = max(0.01, float(operation.get("minutes_per_unit", 1.0) or 1.0))
+        member["committed_minutes"] += remaining * minutes_per_unit
+    return workload
+
+
 @app.post(settings.api_v1_prefix + "/orders/{order_id}/allocations/generate")
-def generate_allocation(order_id: str, days_available: int = Query(7, ge=1, le=90), db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "production_coordinator"))):
+def generate_allocation(order_id: str, days_available: int = Query(..., ge=1, le=90), db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "production_coordinator"))):
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if not order:
         raise HTTPException(404, "Order not found")
@@ -711,11 +1184,17 @@ def generate_allocation(order_id: str, days_available: int = Query(7, ge=1, le=9
     if order.status not in ("accepted", "in_production"):
         raise HTTPException(409, "Accept the buyer quotation before preparing a production allocation")
     profiles = db.execute(select(MemberProfile, User).join(User, User.id == MemberProfile.user_id).where(MemberProfile.group_id == order.group_id, User.role == "member")).all()
+    workload = _group_member_workload(db, order.group_id, exclude_order_id=order.id)
     members = [{"id": u.id, "full_name": u.full_name, "skills": p.skills or [], "skill_levels": p.skill_levels or {},
                 "preferred_work": p.preferred_work or [], "capacity_per_day": p.capacity_per_day,
-                "verified_skills": p.verified_skills or [], "available_today": p.available_today} for p, u in profiles]
+                "available_hours_per_day": p.available_hours_per_day,
+                "committed_minutes": workload.get(u.id, {}).get("committed_minutes", 0),
+                "committed_work_units": workload.get(u.id, {}).get("committed_work_units", 0),
+                "verified_skills": p.verified_skills or [], "available_today": member_available_today(p)} for p, u in profiles]
     template = db.get(ProductTemplate, order.template_id) if order.template_id else None
-    operations = template.operations if template else None
+    snapshot = db.get(ProductTemplateVersion, order.template_version_id) if order.template_version_id else None
+    template_schema = snapshot.schema_json if snapshot else ({"operations": template.operations} if template else {})
+    operations = template_schema.get("operations") or None
     result = generate_fair_allocation(order.quantity, members, operations, days_available)
     # Replace only prior unapproved proposals; approved/active task history is preserved.
     old_proposals = db.scalars(select(ProductionTask).where(ProductionTask.order_id == order.id, ProductionTask.approval_status == "pending")).all()
@@ -816,6 +1295,59 @@ def update_progress(task_id: str, payload: ProgressUpdate, db: Session = Depends
     log_audit(db, user, "task.progress_reported", "task", task.id, {"quantity": payload.quantity})
     db.commit()
     return {"ok": True, **response}
+
+
+@app.get(settings.api_v1_prefix + "/suppliers")
+def list_suppliers(db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "treasurer", "production_coordinator"))):
+    rows = db.scalars(select(Supplier).where(Supplier.organization_id == user.organization_id, Supplier.is_active.is_(True)).order_by(Supplier.name)).all()
+    return [{"id": row.id, "name": row.name, "contact_name": row.contact_name, "email": row.email, "phone": row.phone, "location": row.location} for row in rows]
+
+
+@app.post(settings.api_v1_prefix + "/suppliers", status_code=201)
+def create_supplier(payload: SupplierCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin"))):
+    supplier = Supplier(organization_id=user.organization_id, **payload.model_dump())
+    db.add(supplier)
+    db.flush()
+    log_audit(db, user, "supplier.created", "supplier", supplier.id, {"name": supplier.name})
+    db.commit()
+    return {"id": supplier.id, "name": supplier.name}
+
+
+@app.get(settings.api_v1_prefix + "/suppliers/quotes")
+def list_supplier_quotes(material: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "treasurer", "production_coordinator"))):
+    stmt = select(SupplierQuote, Supplier).join(Supplier, Supplier.id == SupplierQuote.supplier_id).where(SupplierQuote.group_id == user.group_id)
+    if material:
+        stmt = stmt.where(SupplierQuote.material_name.ilike(f"%{material[:100]}%"))
+    rows = db.execute(stmt.order_by(SupplierQuote.material_name, SupplierQuote.unit_price_paise)).all()
+    return [{"id": q.id, "supplier_id": q.supplier_id, "supplier_name": supplier.name, "material_name": q.material_name,
+             "unit": q.unit, "unit_price_paise": q.unit_price_paise, "minimum_quantity": q.minimum_quantity,
+             "lead_time_days": q.lead_time_days, "valid_until": q.valid_until.isoformat() if q.valid_until else None, "notes": q.notes}
+            for q, supplier in rows]
+
+
+@app.post(settings.api_v1_prefix + "/suppliers/quotes", status_code=201)
+def create_supplier_quote(payload: SupplierQuoteCreate, db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "treasurer"))):
+    supplier = db.get(Supplier, payload.supplier_id)
+    if not supplier or supplier.organization_id != user.organization_id:
+        raise HTTPException(404, "Supplier not found")
+    quote = SupplierQuote(organization_id=user.organization_id, group_id=user.group_id, created_by=user.id, **payload.model_dump())
+    db.add(quote)
+    db.flush()
+    log_audit(db, user, "supplier.quote_created", "supplier_quote", quote.id, {"material_name": quote.material_name, "unit_price_paise": quote.unit_price_paise})
+    db.commit()
+    return {"id": quote.id, "status": "recorded", "comparison_available": True}
+
+
+@app.get(settings.api_v1_prefix + "/suppliers/compare")
+def compare_supplier_quotes(material: str = Query(min_length=2, max_length=180), quantity: int = Query(default=1, ge=1, le=1000000),
+                            db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "treasurer", "production_coordinator"))):
+    rows = db.execute(select(SupplierQuote, Supplier).join(Supplier, Supplier.id == SupplierQuote.supplier_id).where(
+        SupplierQuote.group_id == user.group_id, SupplierQuote.material_name.ilike(f"%{material}%"),
+        SupplierQuote.minimum_quantity <= quantity, Supplier.is_active.is_(True)).order_by(SupplierQuote.unit_price_paise)).all()
+    return {"material": material, "quantity": quantity, "quotes": [{"quote_id": q.id, "supplier": supplier.name,
+        "unit_price_paise": q.unit_price_paise, "extended_price_paise": q.unit_price_paise * quantity,
+        "unit": q.unit, "lead_time_days": q.lead_time_days, "valid_until": q.valid_until.isoformat() if q.valid_until else None}
+        for q, supplier in rows], "note": "Comparison is advisory. Confirm supplier terms and availability before purchase."}
 
 
 @app.get(settings.api_v1_prefix + "/inventory")
@@ -1081,18 +1613,80 @@ def mark_settlement_paid(settlement_id: str, payload: PaymentConfirmation, db: S
 
 
 @app.post(settings.api_v1_prefix + "/rescue/simulate")
-def rescue_simulate(order_id: str, days_remaining: int = Query(3, ge=0, le=60), db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "production_coordinator"))):
+def rescue_simulate(order_id: str, days_remaining: int = Query(..., ge=1, le=60), db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "production_coordinator"))):
     order = db.get(Order, order_id)
     if not order:
         raise HTTPException(404, "Order not found")
     require_same_group(user, order.group_id)
     tasks = db.scalars(select(ProductionTask).where(ProductionTask.order_id == order.id)).all()
     profiles = db.execute(select(MemberProfile, User).join(User, User.id == MemberProfile.user_id).where(MemberProfile.group_id == order.group_id, User.role == "member")).all()
-    members = [{"id": u.id, "full_name": u.full_name, "capacity_per_day": p.capacity_per_day, "available_today": p.available_today} for p, u in profiles]
+    members = [{"id": u.id, "full_name": u.full_name, "capacity_per_day": p.capacity_per_day, "available_today": member_available_today(p)} for p, u in profiles]
     result = calculate_rescue_plan([{"id": t.id, "operation": t.operation, "planned_quantity": t.planned_quantity, "completed_quantity": t.completed_quantity} for t in tasks], members, days_remaining)
     result["order_code"] = order.order_code
     result["disclaimer"] = "Simulation only. No tasks are reassigned until the member and authorised leader approve." 
     return result
+
+
+@app.post(settings.api_v1_prefix + "/agents/order-intake/inspect-file")
+def agent_order_file_intake(payload: OrderFileExtractRequest, db: Session = Depends(get_db),
+                            user: User = Depends(require_roles("leader", "group_admin", "buyer"))):
+    """Extract a draft from a private order image or text-based PDF; never accept it."""
+    record = db.get(StoredFile, payload.file_id)
+    if not record or record.group_id != user.group_id or record.entity_type != "order":
+        raise HTTPException(404, "Order document not found")
+    try:
+        content = read_private_object(record.storage_name)
+        if record.content_type.startswith("image/"):
+            raw = analyze_image_json(
+                image_bytes=content, content_type=record.content_type,
+                system=("You are SakhiSarthi Order Intelligence. Extract only fields visible or explicitly stated. "
+                        "Never guess quantity, buyer, price, deadline, material or size. Return JSON with "
+                        "product_name, buyer_name, quantity, unit, deadline, category, specifications, missing_fields, "
+                        "extraction_notes. This is a draft only; do not accept orders or commit prices."),
+                prompt="Read this buyer order image and return the structured draft as JSON. Leave unknown values null.",
+                max_tokens=900,
+            )
+            from app.agents.llm import OrderDraft
+            draft = OrderDraft.model_validate(raw).model_dump()
+            provider = "amazon_bedrock_vision"
+        elif record.content_type == "application/pdf":
+            try:
+                from pypdf import PdfReader
+                reader = PdfReader(io.BytesIO(content))
+                extracted = "\n".join(page.extract_text() or "" for page in reader.pages[:20]).strip()
+            except Exception as exc:
+                raise HTTPException(422, "The PDF could not be read. Upload a clear image or a text-based PDF.") from exc
+            if not extracted:
+                raise HTTPException(422, "No selectable text was found in this PDF. Scanned PDFs need to be uploaded as page images for visual review.")
+            from app.agents.llm import extract_order_draft
+            draft = extract_order_draft(extracted) or run_workflow("order_intake", {"text": extracted}).get("order_intelligence", {})
+            provider = active_ai_provider() if draft.get("extraction_provider") != "rules_fallback" else "rules_fallback"
+        else:
+            raise HTTPException(415, "Order intelligence accepts JPEG, PNG, WebP images or PDF documents")
+    except BedrockNotConfigured as exc:
+        raise HTTPException(503, str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, f"Order document extraction failed safely: {type(exc).__name__}")
+    missing = draft.get("missing_fields") or [key for key in ("product_name", "quantity", "buyer_name", "deadline") if not draft.get(key)]
+    draft["missing_fields"] = missing
+    draft["status"] = "needs_clarification" if missing else "ready_for_leader_review"
+    draft["approval_required"] = True
+    draft["order_accepted"] = False
+    draft["source_file_id"] = record.id
+    run = AgentRun(organization_id=user.organization_id, group_id=user.group_id, requested_by=user.id,
+                   workflow="order_intake_file", thread_id=uuid4().hex,
+                   input_data={"file_id": record.id, "content_type": record.content_type},
+                   output_data=draft, agent_trace=[{"agent": "Order Intelligence Agent", "version": AGENT_CATALOG["order_intelligence"]["version"],
+                       "provider": provider, "human_approval_required": True}], status="completed")
+    db.add(run)
+    log_audit(db, user, "agent.order_document_extracted", "stored_file", record.id,
+              {"agent_run_id": run.id, "status": draft["status"], "accepted": False})
+    db.commit()
+    draft["run_id"] = run.id
+    draft["provider"] = provider
+    return draft
 
 
 @app.post(settings.api_v1_prefix + "/agents/run")
@@ -1106,18 +1700,58 @@ def agent_run(payload: AgentRunRequest, db: Session = Depends(get_db), user: Use
         require_same_group(user, order.group_id)
         data.setdefault("quantity", order.quantity)
         data.setdefault("product_name", order.product_name)
+        data.setdefault("category", order.category)
+        data.setdefault("unit", order.unit)
+        data.setdefault("deadline", order.deadline.isoformat() if order.deadline else None)
+        data.setdefault("specifications", order.specifications or {})
+        buyer = db.get(Buyer, order.buyer_id) if order.buyer_id else None
+        if buyer:
+            data.setdefault("buyer_name", buyer.name)
         if order.cost_breakdown:
             data.setdefault("costing", order.cost_breakdown)
         if order.template_id:
             template = db.get(ProductTemplate, order.template_id)
             if template:
-                data.setdefault("operations", template.operations)
+                # Use the immutable version accepted with this order, never a
+                # later template edit that could silently change the contract.
+                snapshot = db.get(ProductTemplateVersion, order.template_version_id) if order.template_version_id else None
+                schema = snapshot.schema_json if snapshot else {
+                    "operations": template.operations, "materials": template.materials,
+                    "qc_checks": template.qc_checks, "instructions": template.instructions,
+                }
+                data.setdefault("operations", schema.get("operations", []))
+                data.setdefault("materials", schema.get("materials", []))
+                data.setdefault("template_qc_checks", schema.get("qc_checks", []))
+                data.setdefault("template_version", snapshot.version if snapshot else template.version)
         profiles = db.execute(select(MemberProfile, User).join(User, User.id == MemberProfile.user_id).where(MemberProfile.group_id == order.group_id, User.role == "member")).all()
+        workload = _group_member_workload(db, order.group_id, exclude_order_id=order.id)
         data.setdefault("members", [{"id": u.id, "full_name": u.full_name, "skills": p.skills, "skill_levels": p.skill_levels,
                                       "verified_skills": p.verified_skills, "preferred_work": p.preferred_work,
-                                      "capacity_per_day": p.capacity_per_day, "available_today": p.available_today} for p, u in profiles])
+                                      "capacity_per_day": p.capacity_per_day, "available_hours_per_day": p.available_hours_per_day,
+                                      "committed_minutes": workload.get(u.id, {}).get("committed_minutes", 0),
+                                      "committed_work_units": workload.get(u.id, {}).get("committed_work_units", 0),
+                                      "available_today": member_available_today(p)} for p, u in profiles])
         tasks = db.scalars(select(ProductionTask).where(ProductionTask.order_id == order.id)).all()
-        data.setdefault("tasks", [{"id": t.id, "operation": t.operation, "planned_quantity": t.planned_quantity, "completed_quantity": t.completed_quantity} for t in tasks])
+        data.setdefault("tasks", [{"id": t.id, "operation": t.operation, "planned_quantity": t.planned_quantity,
+                                    "completed_quantity": t.completed_quantity, "accepted_quantity": t.accepted_quantity,
+                                    "status": t.status} for t in tasks])
+        inspections = db.scalars(select(QCInspection).where(QCInspection.order_id == order.id)).all()
+        data.setdefault("checks", [{"status": row.result, "submitted_quantity": row.submitted_quantity,
+                                     "accepted_quantity": row.accepted_quantity, "rejected_quantity": row.rejected_quantity,
+                                     "issue": row.remarks or "Inspection record", "checklist": row.checklist}
+                                    for row in inspections])
+        if not data.get("earning_lines"):
+            data["earning_lines"] = [{"task_id": task.id, "operation": task.operation,
+                                      "accepted_quantity": int(task.accepted_quantity or 0),
+                                      "rate_paise": int(task.rate_paise or 0), "adjustment_paise": 0}
+                                     for task in tasks if int(task.accepted_quantity or 0) > 0]
+        if order.status in ("draft", "quoted"):
+            data.setdefault("order_status", order.status)
+        supplier_rows = db.execute(select(SupplierQuote, Supplier).join(Supplier, Supplier.id == SupplierQuote.supplier_id).where(
+            SupplierQuote.group_id == order.group_id, Supplier.is_active.is_(True))).all()
+        data.setdefault("supplier_quotes", [{"supplier": supplier.name, "material": quote.material_name,
+            "unit": quote.unit, "unit_price_paise": quote.unit_price_paise, "minimum_quantity": quote.minimum_quantity,
+            "lead_time_days": quote.lead_time_days} for quote, supplier in supplier_rows])
     try:
         output = run_workflow(payload.workflow, data)
     except Exception as exc:
@@ -1130,13 +1764,101 @@ def agent_run(payload: AgentRunRequest, db: Session = Depends(get_db), user: Use
     log_audit(db, user, "agent.workflow_completed", "agent_run", run.id, {"workflow": payload.workflow})
     db.commit()
     return {"run_id": run.id, "workflow": run.workflow, "status": run.status, "result": run.output_data, "trace": run.agent_trace,
-            "execution_mode": "LangGraph orchestrated deterministic business tools; connect an approved LLM provider for language reasoning."}
+            "execution_mode": "LangGraph six-agent orchestration; deterministic domain tools plus optional Amazon Bedrock reasoning; all consequential actions remain behind human approval gates."}
+
+
+@app.get(settings.api_v1_prefix + "/agents/catalog")
+def agent_catalog(user: User = Depends(get_current_user)):
+    """Discover the six agents, their allowed analytical tools and human gates."""
+    return {
+        "provider": active_ai_provider(),
+        "aws_region": settings.aws_region,
+        "agents": [
+            {"key": key, "name": value["name"], "version": value["version"],
+             "purpose": value["purpose"], "allowed_tools": value["tools"],
+             "forbidden_actions": value["forbidden"], "human_approval_required": True}
+            for key, value in AGENT_CATALOG.items()
+        ],
+        "governance": {"agents_can_write_business_records": False, "agents_can_move_money": False,
+                       "financial_calculations": "deterministic integer-paise engine",
+                       "allocation": "deterministic skill/capacity optimizer with leader and member approval",
+                       "quality_acceptance": "authorised human inspector only"},
+    }
+
+
+@app.post(settings.api_v1_prefix + "/agents/quality/inspect-image")
+def agent_quality_image_review(payload: QualityEvidenceReviewRequest, db: Session = Depends(get_db),
+                                user: User = Depends(require_roles("leader", "group_admin", "production_coordinator", "inspector"))):
+    """Use Bedrock vision to flag suspected defects; human QC review remains mandatory."""
+    record = db.get(StoredFile, payload.file_id)
+    if not record or record.group_id != user.group_id:
+        raise HTTPException(404, "Quality evidence not found")
+    if not record.content_type.startswith("image/"):
+        raise HTTPException(415, "Visual quality review requires a JPEG, PNG or WebP image")
+    if record.entity_type not in ("task", "inspection"):
+        raise HTTPException(422, "Attach quality evidence to a task or inspection before reviewing it")
+    order_context = {}
+    if payload.order_id:
+        order = db.get(Order, payload.order_id)
+        if not order or order.group_id != user.group_id:
+            raise HTTPException(404, "Order not found")
+        order_context = {"product": order.product_name, "category": order.category,
+                         "specifications": order.specifications, "quantity": order.quantity, "unit": order.unit}
+        if order.template_id:
+            template = db.get(ProductTemplate, order.template_id)
+            snapshot = db.get(ProductTemplateVersion, order.template_version_id) if order.template_version_id else None
+            if template:
+                schema = snapshot.schema_json if snapshot else {"qc_checks": template.qc_checks}
+                order_context["template_quality_checks"] = schema.get("qc_checks", [])
+    try:
+        image_bytes = read_private_object(record.storage_name)
+        result = analyze_image_json(
+            image_bytes=image_bytes, content_type=record.content_type,
+            system=("You are the SakhiSarthi Quality Assurance Agent. Inspect only visible evidence. "
+                    "Do not infer hidden defects or claim certainty beyond the image. You must never accept, reject, "
+                    "grade or approve a batch. Human inspection is mandatory. Return JSON with visual_observations "
+                    "(array), suspected_defects (array of {issue, severity, evidence}), checklist_alignment (array), "
+                    "limitations (array), confidence (low|medium|high), human_inspection_required (true)."),
+            prompt=("Product context: " + payload.product_context + "\nOrder context: " +
+                    __import__("json").dumps(order_context, ensure_ascii=False, default=str) +
+                    "\nRequested checklist: " + __import__("json").dumps(payload.checklist, ensure_ascii=False) +
+                    "\nReturn conservative observations as JSON. The image may not show all product surfaces."),
+        )
+    except BedrockNotConfigured as exc:
+        raise HTTPException(503, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Bedrock image review failed safely: {type(exc).__name__}")
+    result["human_inspection_required"] = True
+    result["decision"] = "not_decided"
+    result["source_file_id"] = record.id
+    run = AgentRun(organization_id=user.organization_id, group_id=user.group_id, requested_by=user.id,
+                   workflow="quality_image_review", thread_id=uuid4().hex,
+                   input_data={"file_id": record.id, "order_id": payload.order_id, "product_context": payload.product_context},
+                   output_data=result, agent_trace=[{"agent": "Quality Assurance Agent", "provider": "amazon_bedrock",
+                       "version": AGENT_CATALOG["quality"]["version"], "human_approval_required": True}], status="completed")
+    db.add(run)
+    log_audit(db, user, "agent.quality_image_reviewed", "stored_file", record.id,
+              {"agent_run_id": run.id, "decision": "not_decided", "human_review_required": True})
+    db.commit()
+    result["run_id"] = run.id
+    return result
 
 
 @app.get(settings.api_v1_prefix + "/agents/runs")
 def agent_runs(db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "treasurer", "production_coordinator", "inspector"))):
     rows = db.scalars(select(AgentRun).where(AgentRun.group_id == group_scope(user)).order_by(desc(AgentRun.created_at)).limit(30)).all()
     return [{"id": r.id, "workflow": r.workflow, "status": r.status, "created_at": r.created_at.isoformat(), "trace": r.agent_trace} for r in rows]
+
+
+@app.get(settings.api_v1_prefix + "/agents/runs/{run_id}")
+def get_agent_run(run_id: str, db: Session = Depends(get_db),
+                  user: User = Depends(require_roles("leader", "group_admin", "treasurer", "production_coordinator", "inspector"))):
+    row = db.get(AgentRun, run_id)
+    if not row or row.group_id != group_scope(user):
+        raise HTTPException(404, "Agent run not found")
+    return {"id": row.id, "workflow": row.workflow, "status": row.status,
+            "created_at": row.created_at.isoformat(), "input": row.input_data,
+            "result": row.output_data, "trace": row.agent_trace}
 
 
 @app.post(settings.api_v1_prefix + "/voice/command")
@@ -1157,15 +1879,57 @@ def voice_command(payload: VoiceCommandRequest, db: Session = Depends(get_db), u
             "prompt": "Review the interpreted quantity and task before saving. This endpoint does not update production records."}
 
 
-@app.post(settings.api_v1_prefix + "/integrations/bhashini/translate")
-async def bhashini_translate(text: str, source_language: str = "en", target_language: str = "hi", user: User = Depends(get_current_user)):
+@app.post(settings.api_v1_prefix + "/voice/transcriptions")
+async def create_voice_transcription(
+    file: UploadFile = File(...),
+    language_code: str = Form(...),
+    user: User = Depends(get_current_user),
+):
+    """Upload a member recording to private S3 and transcribe through Amazon Transcribe."""
+    if not user.group_id:
+        raise HTTPException(403, "Join an SHG workspace before submitting a voice update.")
+    maximum = settings.max_upload_mb * 1024 * 1024
+    audio = await file.read(maximum + 1)
+    if not audio:
+        raise HTTPException(400, "The audio recording is empty.")
+    if len(audio) > maximum:
+        raise HTTPException(413, f"Audio must be smaller than {settings.max_upload_mb} MB.")
     try:
-        translated = await translate_text(text, source_language, target_language)
-        return {"translated_text": translated, "source_language": source_language, "target_language": target_language, "provider": "BHASHINI"}
-    except BhashiniNotConfigured as exc:
+        return start_transcription(group_id=user.group_id, audio=audio,
+                                   content_type=file.content_type or "audio/webm", language_code=language_code)
+    except VoiceServiceNotConfigured as exc:
+        raise HTTPException(503, str(exc))
+    except VoiceLanguageNotSupported as exc:
+        raise HTTPException(415, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Amazon Transcribe could not start the job: {type(exc).__name__}")
+
+
+@app.get(settings.api_v1_prefix + "/voice/transcriptions/{job_name}")
+def read_voice_transcription(job_name: str, user: User = Depends(get_current_user)):
+    if not user.group_id:
+        raise HTTPException(403, "Join an SHG workspace before checking a voice update.")
+    try:
+        return get_transcription(group_id=user.group_id, job_name=job_name)
+    except VoiceJobNotFound as exc:
+        raise HTTPException(404, str(exc))
+    except VoiceServiceNotConfigured as exc:
         raise HTTPException(503, str(exc))
     except Exception as exc:
-        raise HTTPException(502, f"BHASHINI request failed: {type(exc).__name__}")
+        raise HTTPException(502, f"Amazon Transcribe status could not be read: {type(exc).__name__}")
+
+
+@app.post(settings.api_v1_prefix + "/voice/speech")
+def create_voice_speech(payload: SpeechSynthesisRequest, user: User = Depends(get_current_user)):
+    try:
+        audio = synthesize_speech(text=payload.text, language_code=payload.language_code)
+        return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"})
+    except VoiceServiceNotConfigured as exc:
+        raise HTTPException(503, str(exc))
+    except VoiceLanguageNotSupported as exc:
+        raise HTTPException(415, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Amazon Polly could not synthesize speech: {type(exc).__name__}")
 
 
 @app.post(settings.api_v1_prefix + "/sync/push")
@@ -1278,13 +2042,11 @@ async def upload_private_file(
     if not signatures.get(content_type, False):
         raise HTTPException(415, "File content does not match its declared type")
     import hashlib
-    storage_name = f"{uuid4().hex}{suffix}"
-    root = Path(settings.upload_dir).resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    destination = (root / storage_name).resolve()
-    if root not in destination.parents:
-        raise HTTPException(400, "Invalid storage path")
-    destination.write_bytes(content)
+    storage_name = f"{user.organization_id[:8]}/{user.group_id[:8]}/{uuid4().hex}{suffix}"
+    try:
+        store_private_object(key=storage_name, content=content, content_type=content_type)
+    except Exception as exc:
+        raise HTTPException(503, f"Private file storage is unavailable: {type(exc).__name__}")
     record = StoredFile(organization_id=user.organization_id, group_id=user.group_id, uploaded_by=user.id,
                         entity_type=entity_type, entity_id=entity_id, original_name=original,
                         storage_name=storage_name, content_type=content_type, size_bytes=len(content),
@@ -1312,14 +2074,18 @@ def get_private_file(file_id: str, db: Session = Depends(get_db), user: User = D
         raise HTTPException(404, "File not found")
     if record.entity_type == "inspection" and user.role not in ("inspector", "leader", "group_admin", "production_coordinator"):
         raise HTTPException(404, "File not found")
-    root = Path(settings.upload_dir).resolve()
-    path = (root / record.storage_name).resolve()
-    if root not in path.parents or not path.is_file():
-        raise HTTPException(404, "File is unavailable")
     safe_name = record.original_name.replace('"', "")
     disposition = "inline" if record.content_type.startswith("image/") else "attachment"
-    return FileResponse(path, media_type=record.content_type, filename=safe_name,
-                        content_disposition_type=disposition, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
+    try:
+        return StreamingResponse(
+            iter_private_object(record.storage_name), media_type=record.content_type,
+            headers={"Content-Disposition": f'{disposition}; filename="{safe_name}"',
+                     "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+        )
+    except FileNotFoundError:
+        raise HTTPException(404, "File is unavailable")
+    except Exception as exc:
+        raise HTTPException(503, f"Private file storage is unavailable: {type(exc).__name__}")
 
 
 @app.get(settings.api_v1_prefix + "/public-data/status")
@@ -1333,12 +2099,6 @@ def state_enterprises(user: User = Depends(get_current_user)):
     return public_state_enterprises()
 
 
-@app.get(settings.api_v1_prefix + "/public-data/nrlm-village-records")
-async def nrlm_records(limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0), user: User = Depends(require_roles("leader", "group_admin", "federation_admin"))):
-    try:
-        return await fetch_nrlm_village_records(limit, offset)
-    except Exception as exc:
-        raise HTTPException(502, f"Open Government Data request failed: {type(exc).__name__}")
 
 
 @app.get(settings.api_v1_prefix + "/reports/summary")
@@ -1370,6 +2130,6 @@ def audit_log(limit: int = Query(100, ge=1, le=500), db: Session = Depends(get_d
 async def unhandled_exception_handler(request, exc):
     # Avoid leaking implementation details or secrets to API clients.
     import logging
-    logging.getLogger("sangath").exception("Unhandled API exception", exc_info=exc)
+    logging.getLogger("sakhisarthi").exception("Unhandled API exception", exc_info=exc)
     return JSONResponse(status_code=500, content={"detail": "An unexpected server error occurred", "request_path": request.url.path})
 

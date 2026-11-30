@@ -1,4 +1,4 @@
-const CACHE = "sangath-shell-v4";
+const CACHE = "sakhisarthi-shell-v5";
 const APP_SHELL = ["/", "/manifest.webmanifest"];
 
 self.addEventListener("install", event => {
@@ -14,7 +14,7 @@ self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys
-      .filter(key => key.startsWith("sangath-shell-") && key !== CACHE)
+      .filter(key => key.startsWith("sakhisarthi-shell-") && key !== CACHE)
       .map(key => caches.delete(key)));
     await self.clients.claim();
   })());
@@ -45,7 +45,7 @@ self.addEventListener("fetch", event => {
         }
         if (cachedShell) return cachedShell;
         return new Response(
-          "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>Sangath unavailable</title></head><body style='font-family:Arial,sans-serif;padding:32px;color:#143e34'><h1>Sangath is temporarily unavailable</h1><p>Reconnect to the internet and reload this page.</p></body></html>",
+          "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>SakhiSarthi unavailable</title></head><body style='font-family:Arial,sans-serif;padding:32px;color:#143e34'><h1>SakhiSarthi is temporarily unavailable</h1><p>Reconnect to the internet and reload this page.</p></body></html>",
           { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
         );
       }

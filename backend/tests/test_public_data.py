@@ -10,8 +10,10 @@ def test_she_leaps_public_aggregate_is_reconciled():
     assert "Not member counts" in data["caveat"]
 
 
-def test_ogd_resource_is_not_fabricated_or_marked_ready_by_default():
+def test_external_catalogues_are_reference_only_and_not_connected():
     status = public_data_status()
-    assert status["ogd_dataset"]["required_configuration"] == ["DATA_GOV_API_KEY", "NRLM_RESOURCE_ID"]
-    assert status["ogd_dataset"]["connector_ready"] is False
-    assert "Never infer member identities" in status["ogd_dataset"]["warning"]
+    catalogue = status["external_catalogues"]
+    assert catalogue["status"] == "reference_only"
+    assert catalogue["connector_ready"] is False
+    assert catalogue["required_configuration"] == []
+    assert "does not call external catalogue APIs" in catalogue["message"]

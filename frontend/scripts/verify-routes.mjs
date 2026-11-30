@@ -5,7 +5,9 @@ assert.deepEqual(parseAppRoute("/"), { kind: "landing" });
 assert.deepEqual(parseAppRoute("/signin"), { kind: "signin" });
 assert.deepEqual(parseAppRoute("/workspace/leader/orders"), { kind: "workspace", role: "leader", section: "orders" });
 assert.deepEqual(parseAppRoute("/workspace/leader/rescue"), { kind: "workspace", role: "leader", section: "rescue" });
-for (const section of ["overview", "orders", "members", "allocation", "rescue", "quality", "earnings", "inventory", "templates", "reports", "settings"]) {
+assert.deepEqual(parseAppRoute("/workspace/leader/community"), { kind: "workspace", role: "leader", section: "community" });
+assert.deepEqual(parseAppRoute("/workspace/member/community"), { kind: "workspace", role: "member", section: "community" });
+for (const section of ["overview", "orders", "members", "allocation", "rescue", "quality", "earnings", "inventory", "templates", "reports", "settings", "community"]) {
   const parsed = parseAppRoute(workspacePath("leader", section));
   assert.equal(parsed.kind, "workspace", `route should resolve: ${section}`);
   assert.equal(parsed.role, "leader", `role should resolve: ${section}`);
@@ -18,4 +20,4 @@ assert.deepEqual(parseAppRoute("/unknown/path"), { kind: "not-found" });
 assert.equal(workspacePath("leader", "orders"), "/workspace/leader/orders");
 assert.equal(workspacePath("member"), "/workspace/member");
 assert.equal(workspacePath("federation_admin"), "/workspace/federation");
-console.log("Sangath route checks passed.");
+console.log("SakhiSarthi route checks passed.");

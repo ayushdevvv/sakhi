@@ -74,7 +74,7 @@ def generate_fair_allocation(
     if days_available <= 0 or days_available > 365:
         raise ValueError("days_available must be between 1 and 365")
 
-    active = [m for m in members if m.get("available_today", True)]
+    active = [m for m in members if m.get("available_today", False)]
     if not active:
         return {"feasible": False, "shortfall": quantity, "operations": [], "allocations": [],
                 "warnings": ["No available members"], "requires_member_acceptance": True,
@@ -92,16 +92,23 @@ def generate_fair_allocation(
     # effort per unit; otherwise use configured daily output capacity.
     remaining_budget: dict[str, float] = {}
     initial_budget: dict[str, float] = {}
+    baseline_workload: dict[str, float] = {}
+    reference_budget: dict[str, float] = {}
     for member in active:
         member_id = str(member["id"])
         if member.get("available_hours_per_day") is not None:
-            budget = max(0.0, float(member["available_hours_per_day"])) * 60 * days_available
+            reference = max(0.0, float(member["available_hours_per_day"])) * 60 * days_available
+            committed = max(0.0, float(member.get("committed_minutes", 0) or 0))
             budget_unit = "minutes"
         else:
-            budget = max(0.0, float(member.get("capacity_per_day", 25))) * days_available
+            reference = max(0.0, float(member.get("capacity_per_day", 25))) * days_available
+            committed = max(0.0, float(member.get("committed_work_units", 0) or 0))
             budget_unit = "work_units"
+        budget = max(0.0, reference - committed)
         remaining_budget[member_id] = budget
         initial_budget[member_id] = budget
+        baseline_workload[member_id] = committed
+        reference_budget[member_id] = max(1.0, reference)
 
     total_workload: dict[str, float] = defaultdict(float)
     allocations: list[dict[str, Any]] = []
@@ -146,7 +153,10 @@ def generate_fair_allocation(
 
         if not candidates and required_skill:
             declared = sum(1 for member in active if required_skill in {_normal_skill(x) for x in member.get("skills", [])})
-            if declared:
+            verified = sum(1 for member in active if required_skill in {_normal_skill(x) for x in member.get("verified_skills", [])})
+            if verified:
+                warnings.append(f"{stage_name}: all {verified} verified {required_skill} member(s) have their remaining capacity committed.")
+            elif declared:
                 warnings.append(f"{stage_name}: {declared} member(s) declared {required_skill}, but none has a leader-verified skill; verify before allocating")
             else:
                 warnings.append(f"{stage_name}: no member has a recorded {required_skill} skill; verify capability before allocating")
@@ -154,44 +164,64 @@ def generate_fair_allocation(
         remaining = stage_quantity
         stage_rows: list[dict[str, Any]] = []
         while remaining > 0:
-            available = [candidate for candidate in candidates if candidate["capacity"] > 0 and remaining_budget[candidate["member_id"]] > 0]
+            available = [candidate for candidate in candidates
+                         if candidate["capacity"] > 0 and remaining_budget[candidate["member_id"]] > 0]
             if not available:
                 break
-            available.sort(key=lambda candidate: (
-                total_workload[candidate["member_id"]] / max(1.0, initial_budget[candidate["member_id"]]),
-                -int(candidate["verified"]),
-                -candidate["skill_level"],
-                -int(candidate["preference"]),
-                candidate["member"].get("full_name", ""),
-            ))
-            chosen = available[0]
-            batch = min(remaining, int(chosen["capacity"]), int(remaining_budget[chosen["member_id"]] / chosen["unit_cost"]))
-            if batch <= 0:
-                break
-            member_id = chosen["member_id"]
-            chosen["capacity"] -= batch
-            remaining_budget[member_id] -= batch * chosen["unit_cost"]
-            total_workload[member_id] += batch * chosen["unit_cost"]
-            remaining -= batch
+            # Allocate to the least-loaded cohort first. Equal-load members
+            # receive a balanced share in the same pass, rather than allowing
+            # the first member in the list to absorb the entire order.
+            def normalized_load(candidate: dict[str, Any]) -> float:
+                member_id = candidate["member_id"]
+                return (baseline_workload[member_id] + total_workload[member_id]) / reference_budget[member_id]
 
-            existing = next((row for row in stage_rows if row["member_id"] == member_id), None)
-            if existing:
-                existing["planned_quantity"] += batch
-                existing["estimated_earnings_paise"] += batch * rate
-            else:
-                stage_rows.append({
-                    "member_id": member_id,
-                    "member_name": chosen["member"].get("full_name", "Member"),
-                    "operation": stage_name,
-                    "planned_quantity": batch,
-                    "rate_paise": rate,
-                    "estimated_earnings_paise": batch * rate,
-                    "skill_match": chosen["skill_match"],
-                    "skill_verified": chosen["verified"],
-                    "preferred_work": chosen["preference"],
-                    "capacity_window_days": days_available,
-                    "capacity_unit": "minutes" if chosen["member"].get("available_hours_per_day") is not None else "work_units",
-                })
+            minimum_load = min(normalized_load(candidate) for candidate in available)
+            lowest_load_cohort = [candidate for candidate in available
+                                  if abs(normalized_load(candidate) - minimum_load) < 1e-9]
+            lowest_load_cohort.sort(key=lambda candidate: (
+                -int(candidate["verified"]), -candidate["skill_level"],
+                -int(candidate["preference"]), candidate["member"].get("full_name", ""),
+            ))
+            fair_share = max(1, (remaining + len(lowest_load_cohort) - 1) // len(lowest_load_cohort))
+            allocated_this_pass = 0
+            for chosen in lowest_load_cohort:
+                if remaining <= 0:
+                    break
+                member_id = chosen["member_id"]
+                available_units = min(
+                    float(chosen["capacity"]),
+                    remaining_budget[member_id] / chosen["unit_cost"],
+                )
+                batch = min(remaining, fair_share, int(available_units))
+                if batch <= 0:
+                    chosen["capacity"] = 0
+                    continue
+                chosen["capacity"] -= batch
+                remaining_budget[member_id] -= batch * chosen["unit_cost"]
+                total_workload[member_id] += batch * chosen["unit_cost"]
+                remaining -= batch
+                allocated_this_pass += batch
+
+                existing = next((row for row in stage_rows if row["member_id"] == member_id), None)
+                if existing:
+                    existing["planned_quantity"] += batch
+                    existing["estimated_earnings_paise"] += batch * rate
+                else:
+                    stage_rows.append({
+                        "member_id": member_id,
+                        "member_name": chosen["member"].get("full_name", "Member"),
+                        "operation": stage_name,
+                        "planned_quantity": batch,
+                        "rate_paise": rate,
+                        "estimated_earnings_paise": batch * rate,
+                        "skill_match": chosen["skill_match"],
+                        "skill_verified": chosen["verified"],
+                        "preferred_work": chosen["preference"],
+                        "capacity_window_days": days_available,
+                        "capacity_unit": "minutes" if chosen["member"].get("available_hours_per_day") is not None else "work_units",
+                    })
+            if allocated_this_pass == 0:
+                break
 
         stage_shortfall = remaining
         if stage_shortfall:
@@ -213,11 +243,13 @@ def generate_fair_allocation(
         member_loads.append({
             "member_id": member_id,
             "member_name": member.get("full_name", "Member"),
-            "workload_used": round(total_workload[member_id], 2),
-            "capacity_budget": round(initial_budget[member_id], 2),
+            "existing_committed_workload": round(baseline_workload[member_id], 2),
+            "proposed_workload": round(total_workload[member_id], 2),
+            "workload_used": round(baseline_workload[member_id] + total_workload[member_id], 2),
+            "capacity_budget": round(reference_budget[member_id], 2),
             "capacity_remaining": round(remaining_budget[member_id], 2),
             "capacity_unit": "minutes" if member.get("available_hours_per_day") is not None else "work_units",
-            "utilisation_pct": round(100 * total_workload[member_id] / initial_budget[member_id], 1) if initial_budget[member_id] else 0,
+            "utilisation_pct": round(100 * (baseline_workload[member_id] + total_workload[member_id]) / reference_budget[member_id], 1),
         })
 
     return {
@@ -232,7 +264,8 @@ def generate_fair_allocation(
         "member_capacity": member_loads,
         "total_estimated_labour_paise": sum(row["estimated_earnings_paise"] for row in allocations),
         "warnings": warnings,
-        "capacity_policy": "One shared member capacity budget is consumed across all production operations.",
+        "capacity_policy": "One shared member capacity budget is consumed across all production operations, after accounting for approved and member-accepted open work.",
+        "fairness_policy": "Within each production stage, work is shared across the least-loaded eligible members first; existing commitments, skill verification, preference and capacity are considered.",
         "requires_member_acceptance": True,
         "requires_leader_approval": True,
     }
@@ -241,7 +274,7 @@ def generate_fair_allocation(
 def calculate_rescue_plan(tasks: list[dict[str, Any]], members: list[dict[str, Any]], days_remaining: int) -> dict[str, Any]:
     available_capacity = sum(
         int(m.get("capacity_per_day", 20)) * max(0, days_remaining)
-        for m in members if m.get("available_today", True)
+        for m in members if m.get("available_today", False)
     )
     remaining_qty = sum(max(0, int(t.get("planned_quantity", 0)) - int(t.get("completed_quantity", 0))) for t in tasks)
     risk = "low" if remaining_qty <= available_capacity * 0.75 else "medium" if remaining_qty <= available_capacity else "high"

@@ -1,54 +1,50 @@
-# Sangath workspace entry troubleshooting
+# SakhiSarthi workspace entry troubleshooting
 
-The public landing page is served by Vercel. The leader, member, buyer and federation workspaces require the separate FastAPI backend.
+The React PWA is hosted by AWS Amplify. The authenticated leader, member, buyer and federation workspaces use the FastAPI backend on the EC2 instance.
 
-## 1. Verify the backend first
+## 1. Verify the backend
 
-Open these URLs using the actual deployed FastAPI host (not the Vercel frontend host):
+Use the `ApiBaseUrl` CloudFormation output and remove `/api/v1` for the health host:
 
-- `https://YOUR-API-HOST/health` — must return `{"status":"ok", ...}`.
-- `https://YOUR-API-HOST/api/v1/workspace/session?role=leader` — for the public synthetic preview, must return the seeded leader identity.
-- Repeat the second URL with `role=member`, `role=buyer` and `role=federation`.
+- `https://YOUR-API-HOST/health` — checks API process/configuration.
+- `https://YOUR-API-HOST/health/ready` — checks database readiness.
 
-If `/health` fails, deploy or restart the backend. If `/health` works but the workspace-session endpoint returns 404, confirm `PUBLIC_WORKSPACE_MODE=true` and deploy the backend code containing the production public-workspace implementation. If it returns 503, confirm `alembic upgrade head` ran before startup and the public synthetic tenant seeded successfully.
+If `/health` fails, inspect `sudo systemctl status sakhisarthi` and `sudo journalctl -u sakhisarthi -n 100 --no-pager` on the instance through Systems Manager Session Manager. If readiness fails, inspect PostgreSQL and the migration log before retrying the deployment.
 
-## 2. Configure Vercel
+## 2. Configure AWS Amplify
 
-In Vercel → Project → Settings → Environment Variables, set these for Production:
+In AWS Amplify → App settings → Environment variables, set for the deployed branch:
 
 ```dotenv
 VITE_API_BASE=https://YOUR-API-HOST/api/v1
-VITE_WORKSPACE_ENTRY_MODE=direct
+VITE_WORKSPACE_ENTRY_MODE=account
 ```
 
-`VITE_API_BASE` must be the FastAPI URL. It must not point to `sakhixsetu.vercel.app`, localhost, or a URL that only serves the frontend. Vite embeds environment variables at build time, so redeploy after changing them.
+Vite embeds these values at build time. Redeploy the Amplify branch after changing them.
 
 ## 3. Configure backend CORS
 
-For the public site, include this exact origin in the backend:
+The backend `CORS_ORIGINS` and `FRONTEND_URL` values must contain the exact Amplify HTTPS origin, for example:
 
 ```dotenv
-CORS_ORIGINS=https://sakhixsetu.vercel.app
-FRONTEND_URL=https://sakhixsetu.vercel.app
+CORS_ORIGINS=https://main.APP_ID.amplifyapp.com
+FRONTEND_URL=https://main.APP_ID.amplifyapp.com
 ```
 
-Add the Vercel preview origin separately only if preview deployments need access. Restart the backend after changing these values.
+Use `./scripts/set-frontend-origin.sh https://YOUR-AMPLIFY-ORIGIN` from the repository root to update the EC2 environment through Systems Manager and restart the API.
 
-## 4. Refresh the browser worker
+## 4. Expected production behavior
 
-Service worker v4 no longer rejects navigation requests when both the network and shell cache are unavailable. After deploying the updated frontend, hard refresh once. If Chrome still shows the old `sw.js` worker, open DevTools → Application → Service Workers → Unregister, then reload the page. The updated worker registers automatically.
+- New accounts must complete authenticated signup and create or join the appropriate organisation/group.
+- Workspaces use the authenticated user's memberships and permissions.
+- A fresh account has no fabricated orders, member tasks, earnings or community activity.
+- `SEED_DEMO=false`, `DEMO_MODE=false` and `PUBLIC_WORKSPACE_MODE=false` are the production defaults.
+- A database or API failure shows a retryable connection state rather than inventing local data.
 
-## 5. Expected result
+## 5. Refresh the browser worker
 
-- `/` always shows the public Sangath landing page.
-- Clicking a role immediately navigates to `/workspace/<role>` and shows a short connection state.
-- A successful FastAPI session opens the selected workspace.
-- A failed API request displays a retryable connection screen with the backend error. It no longer leaves the user on the landing page or loops indefinitely.
+After a PWA release, hard-refresh once. If a stale service worker persists, open browser DevTools → Application → Service Workers → Unregister, then reload. The updated worker registers automatically.
 
 ## Security boundary
 
-The public preview is backed only by a separate synthetic tenant. Unauthenticated access is read-only. Do not seed real SHG identities, personal phone numbers, member earnings, bank details or buyer contracts into that tenant. Real operations require authenticated accounts, tenant isolation and secured financial approvals.
-
-## Session returns 200 but the UI returns to the landing page
-
-The public preview workspace intentionally has no bearer token. The frontend must not use a missing token as the only condition for rendering the landing page. Current `App.jsx` uses `(!DIRECT_ROLE_ENTRY && !token) || !user` so a resolved public role session renders its workspace. It also stores `sangath_workspace_role` when restoring a direct workspace URL so subsequent protected read requests receive the role header.
+Do not enable public synthetic preview on the production tenant. Real operations require authenticated accounts, tenant isolation, role-based permissions and secured financial approvals.

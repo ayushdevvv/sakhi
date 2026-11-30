@@ -14,7 +14,9 @@
 - [ ] Configure and test backups and restore.
 - [ ] Review JWT storage, CSP, rate limiting and security headers.
 - [ ] Obtain field consent and privacy notice approval.
-- [ ] Verify all public source values and OGD metadata.
+- [ ] Verify Bedrock, Transcribe, Polly and S3 permissions from the EC2 instance role.
+- [ ] Restore a PostgreSQL backup from private S3 to a separate database and check records.
+- [ ] Verify all public source values and provenance notes.
 - [ ] Run accessibility and local-language testing with SHG members.
 - [ ] Confirm no invented/illustrative data is shown as actual group performance.
 
@@ -24,11 +26,11 @@
 - [ ] `SEED_DEMO=false`
 - [ ] `DEMO_MODE=false`
 - [ ] Unique secret and restricted credentials
-- [ ] PostgreSQL and durable LangGraph checkpoints
+- [ ] PostgreSQL on EC2 and durable LangGraph checkpoints
 - [ ] API docs disabled or protected
 - [ ] Strict CORS and HTTPS
-- [ ] Persistent object/file storage
-- [ ] SMTP invitations tested
-- [ ] Logging, alerting and incident ownership in place
+- [ ] Private S3 object/file storage
+- [ ] Optional SES invitations tested with verified sender and recipient access
+- [ ] CloudWatch logs, alerting and incident ownership in place
 - [ ] Security and legal review completed
 - [ ] User support and dispute resolution process documented

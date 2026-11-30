@@ -1,4 +1,4 @@
-"""Initial Sangath schema.
+"""Initial SakhiSarthi schema.
 
 Revision ID: 0001_initial
 Revises:

@@ -4,7 +4,7 @@ param(
 )
 
 $base = $ApiHost.TrimEnd('/')
-Write-Host "Checking Sangath API: $base" -ForegroundColor Cyan
+Write-Host "Checking SakhiSarthi API: $base" -ForegroundColor Cyan
 
 try {
   $health = Invoke-RestMethod -Uri "$base/health" -Method Get -TimeoutSec 20

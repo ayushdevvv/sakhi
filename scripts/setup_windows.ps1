@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 
-Write-Host "Sangath setup (Windows, no Docker)" -ForegroundColor Green
+Write-Host "SakhiSarthi setup (Windows, no Docker)" -ForegroundColor Green
 
 $PythonLauncher = Get-Command py -ErrorAction SilentlyContinue
 $PythonCommand = $null

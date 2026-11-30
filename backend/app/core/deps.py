@@ -14,8 +14,8 @@ def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
-    workspace_role: str | None = Header(default=None, alias="X-Sangath-Workspace-Role"),
-    legacy_demo_role: str | None = Header(default=None, alias="X-Sangath-Demo-Role"),
+    workspace_role: str | None = Header(default=None, alias="X-SakhiSarthi-Workspace-Role"),
+    legacy_demo_role: str | None = Header(default=None, alias="X-SakhiSarthi-Demo-Role"),
 ) -> User:
     if not credentials:
         from app.core.config import settings
@@ -30,12 +30,12 @@ def get_current_user(
                     detail="This shared workspace is read-only. Create an account to save changes.",
                 )
             public_accounts = {
-                "leader": "leader@preview.sangath.invalid",
-                "treasurer": "treasurer@preview.sangath.invalid",
-                "member": "member@preview.sangath.invalid",
-                "inspector": "inspector@preview.sangath.invalid",
-                "buyer": "buyer@preview.sangath.invalid",
-                "federation": "federation@preview.sangath.invalid",
+                "leader": "leader@preview.sakhisarthi.invalid",
+                "treasurer": "treasurer@preview.sakhisarthi.invalid",
+                "member": "member@preview.sakhisarthi.invalid",
+                "inspector": "inspector@preview.sakhisarthi.invalid",
+                "buyer": "buyer@preview.sakhisarthi.invalid",
+                "federation": "federation@preview.sakhisarthi.invalid",
             }
             email = public_accounts.get(role)
             if not email:
@@ -49,10 +49,10 @@ def get_current_user(
         # Local no-login workspace access remains available only in development.
         if settings.demo_mode and settings.environment.lower() == "development":
             demo_accounts = {
-                "leader": "leader@sangath.demo",
-                "treasurer": "treasurer@sangath.demo",
-                "member": "member@sangath.demo",
-                "inspector": "inspector@sangath.demo",
+                "leader": "leader@sakhisarthi.demo",
+                "treasurer": "treasurer@sakhisarthi.demo",
+                "member": "member@sakhisarthi.demo",
+                "inspector": "inspector@sakhisarthi.demo",
                 "buyer": "buyer@aarohanretail.invalid",
                 "federation": "federation@udaan.invalid",
             }

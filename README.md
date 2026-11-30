@@ -1,188 +1,111 @@
-# Sangath
+# SakhiSarthi
 
-**Collective Work. Fair Earnings.**
+**Work together. Earn fairly.**
 
-Sangath is an order-to-earnings operating system for women-led Self-Help Group (SHG) enterprises. It helps a group receive bulk orders, cost them, check delivery capacity, allocate work, coordinate production, inspect quality, reconcile member earnings and prepare group-approved settlements.
+SakhiSarthi is an operating system for women's self-help group enterprises. It coordinates orders, costing, fair work allocation, production, quality, member earnings and group-approved settlements across food, textile, handicraft and configurable product categories.
 
-This repository is a **production-oriented beta / venture foundation** built for the Tech4Bharat 2026 Problem Statement 8.1. It includes a runnable local demo and production deployment guardrails. It is not yet a certified banking, accounting, government or marketplace integration, and it must be field-validated before real SHG transactions are entrusted to it.
+## Product capabilities
 
-## Product modules
+- Leader, member, buyer, treasurer, inspector and production-coordinator workspaces with JWT authentication and group-scoped access.
+- Empty-account onboarding: no seeded buyers, orders, member earnings or fabricated activity in production.
+- Product & Production Template Engine with versioned bill of materials, materials, operations, skills and QC checkpoints.
+- Order intake and review; Bedrock-assisted extraction creates drafts and flags missing information. A leader confirms order terms.
+- Deterministic costing and supplier quotation comparison. Pricing proposals require leader review.
+- FairWork allocation based on verified skills, recorded availability, capacity and existing commitments. Leaders approve and members accept or request changes.
+- Event-based production progress, blockers, shortages and proposed recovery.
+- Template-driven quality checklists, photo evidence and AI-suspected findings. A human inspector decides acceptance/rejection.
+- Member-wise earnings based on accepted quantities and agreed rates, plus immutable ledger entries and group approval gates.
+- Worker community, private-by-default profiles, posts, hiring applications and passbooks.
+- Kannada, Hindi and English interface foundations; offline task capture and queued synchronisation.
 
-- **Order management:** buyer records, structured orders, quotation versions and order lifecycle.
-- **TrueCost:** deterministic INR costing in integer paise, target gross margin and quote calculations.
-- **Promise-to-Deliver:** capacity-aware order feasibility and delivery-risk simulation.
-- **FairWork:** skill-aware, capacity-constrained task proposals. A member accepts their task and an authorised leader approves the allocation.
-- **Production coordination:** task progress, blockers, notes and offline mutation replay.
-- **Inventory:** receipt, issue, return, waste and adjustment movements with stock checks.
-- **Quality-at-Source:** inspection submissions, human review, accepted/rejected quantity and rework state.
-- **MyEarning Passbook:** private member earnings derived from accepted task quantities and agreed rates.
-- **Settlement governance:** task-level settlement lines, approval quorum, payment reference reconciliation and audit trail.
-- **Rescue Centre:** simulated delivery-risk review and consent-aware recovery suggestions.
-- **Agentic workflows:** LangGraph workflow for Order Intelligence, Costing, FairWork, Production Recovery, Quality Copilot and Earnings & Settlement.
-- **Rural-first member experience:** large controls, per-member language preference, browser speech playback and local task-progress queue.
-- **Public programme context:** sourced national SHG indicators and a State/UT-wise SHE-LEAPS enterprise aggregate displayed separately from local operating records.
+## AWS-only hosted services
 
-## Technology
+The supported hosted deployment path uses AWS for all application hosting and external runtime integrations:
 
-| Layer | Technology |
+| Layer | AWS service |
 |---|---|
-| Web client | React 19, JSX, Vite, Lucide |
-| API | Python 3.11+, FastAPI, Uvicorn |
-| Data layer | SQLAlchemy 2, Alembic |
-| Local database | SQLite |
-| Production database | PostgreSQL + psycopg |
-| Agent workflow | LangGraph, optional Groq structured extraction |
-| Allocation and finance | Deterministic Python business services; integer paise |
-| Offline client store | Dexie / IndexedDB, idempotent sync mutations |
-| Language integration | Optional BHASHINI pipeline adapter |
-| Public data | Configurable data.gov.in resource connector |
+| Frontend | AWS Amplify Hosting (React + Vite PWA) |
+| API and agent runtime | Amazon EC2 Graviton (`t4g.medium` default) |
+| Relational data and durable LangGraph checkpoints | PostgreSQL on encrypted EC2 gp3 EBS |
+| Language intelligence and image evidence | Amazon Bedrock, Nova Lite inference profile |
+| Private files, audio and database backups | Amazon S3 |
+| Speech recognition | Amazon Transcribe |
+| Speech synthesis | Amazon Polly (Hindi and Indian English; Kannada remains text-only) |
+| Invitation email | Amazon SES (optional; requires verified sender and sending access) |
+| Runtime secrets | AWS Secrets Manager |
+| Machine identity and permissions | AWS IAM EC2 instance profile |
+| Remote administration | AWS Systems Manager Session Manager / Run Command |
+| Logs | Amazon CloudWatch |
 
-**No Docker is required or used.** Run the API with Uvicorn.
+There is **no Groq, OpenAI, Lyzr, BHASHINI, Supabase, Render, Vercel, external database, external object store or third-party LLM fallback** in the supported AWS build. Local development can run without cloud inference in rules-only mode. In production, startup requires Bedrock, S3, Transcribe, Polly and PostgreSQL to be configured.
 
-## Quick start on Windows 10/11
+## Architecture choice: low-cost EC2 instead of Fargate + RDS
 
-Prerequisites: Python 3.11 or 3.12, Node.js 20 or newer, npm and PowerShell.
+The included hackathon/pilot deployment uses one EC2 Graviton instance. FastAPI, LangGraph and PostgreSQL share the instance; the frontend is hosted separately by Amplify. The design avoids always-on RDS, ALB, Fargate, ECR and NAT Gateway charges. Daily PostgreSQL backups are copied to private S3.
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\setup_windows.ps1
-.\scripts\run_all.ps1
-```
+This is a **single-node pilot**, not highly available production: an EC2 failure affects both API and database until restore. For a real multi-group commercial rollout, migrate PostgreSQL to RDS, separate API/worker capacity, add multi-AZ resilience, stronger edge controls and a tested recovery process.
 
-The local app opens on the Sangath landing page. Choose **Join as SHG Leader**, **Join as SHG Member**, **Join as Buyer**, or **Join as Federation / NGO** to enter that workspace directly. Use **Switch workspace** to return to the landing page. Each workspace contains a **Create account** action; account requests are saved as pending and require coordinator verification before an account is activated.
+See [AWS Deployment](docs/AWS_DEPLOYMENT.md) for the exact path. Do not follow the old Vercel/Render deployment guides; those files have been removed so there is one supported deployment direction.
 
-Open: Web app <http://localhost:5173>, API <http://127.0.0.1:8000>, API docs <http://127.0.0.1:8000/docs>.
+## Local development
 
-The public root always opens the Sangath landing page. The four role buttons enter the corresponding seeded workspace when direct entry is enabled; otherwise they open the verified account-request form. Workspace URLs support refresh and direct linking. For Vercel, set the project Root Directory to `frontend` and follow [Vercel deployment and route verification](docs/VERCEL_DEPLOYMENT.md).
+Requirements: Python 3.12+, Node.js 20+, PostgreSQL optional for local development (SQLite is the default), and Git.
 
-### Local direct-entry mode
+Backend:
 
-The default frontend configuration uses `VITE_WORKSPACE_ENTRY_MODE=direct` to provide direct role entry against seeded records. This is a development convenience, **not authentication**. A public hackathon preview must use a separate synthetic-data backend as described in `docs/VERCEL_DEPLOYMENT.md`. Never expose real member, buyer or financial data through direct role entry.
-
-For a public hackathon staging deployment with direct role entry, use a separate synthetic-data backend and follow [Vercel deployment and route verification](docs/VERCEL_DEPLOYMENT.md). This is not a secured production mode. For a real production deployment, set `VITE_WORKSPACE_ENTRY_MODE=account`, `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`; use PostgreSQL, durable LangGraph checkpoints and the authenticated invitation/sign-in flow. Production startup rejects no-login mode. See [Deployment](docs/DEPLOYMENT.md) and [Security](docs/SECURITY.md).
-
-### Create account flow
-
-The in-workspace **Create account** button submits an onboarding request. It does not instantly provision access. A coordinator must verify the applicant and their SHG, federation or buyer organisation before an authorised invitation is issued.
-
-## Production deployment (no Docker)
-
-Production uses PostgreSQL and durable LangGraph checkpoints. Follow [Deployment](docs/DEPLOYMENT.md) exactly.
-
-Minimum environment:
-
-```dotenv
-ENVIRONMENT=production
-SECRET_KEY=<unique-random-secret-at-least-32-characters>
-DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/sangath
-CORS_ORIGINS=https://your-frontend.example
-FRONTEND_URL=https://your-frontend.example
-SEED_DEMO=false
-DEMO_MODE=false
-LANGGRAPH_CHECKPOINT_URL=postgresql://USER:PASSWORD@HOST:5432/sangath_checkpoints?sslmode=require
-UPLOAD_DIR=/persistent/sangath-uploads
-```
-
-Then run migrations from the `backend` directory:
-
-```powershell
-..\.venv\Scripts\python.exe -m alembic upgrade head
-```
-
-Start the API:
-
-```powershell
-..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
-```
-
-Build the frontend:
-
-```powershell
-cd ..\frontend
-npm run build
-```
-
-Serve `frontend/dist` using a static web host or reverse proxy. Terminate TLS at a trusted reverse proxy. Configure persistent storage and backups. See [Deployment](docs/DEPLOYMENT.md) and [Operations Runbook](docs/OPERATIONS_RUNBOOK.md).
-
-## Real data: what is and is not included
-
-Sangath deliberately separates three data classes:
-
-1. **Public programme statistics:** sourced DAY-NRLM / PIB values and the public OGD catalogue metadata are included with source dates and caveats.
-2. **Demo operating records:** SHG, member, buyer, order, inventory, task, earnings and settlement records are synthetic. They are labelled as demonstration data.
-3. **Participating SHG records:** real member identities, skills, availability, work, earnings and buyer orders must be collected from a participating group with informed consent, a documented lawful purpose, appropriate notices and access controls. No personal SHG data is fabricated or silently imported.
-
-The data.gov.in connector is configuration-based because the reviewed OGD catalogue does not expose a directly usable resource identifier on the public catalogue page. Set `DATA_GOV_API_KEY` and a **verified** `NRLM_RESOURCE_ID` only after confirming the resource identifier and schema with the OGD API metadata. It is not enabled by default. A separate 34-record State/UT table of enterprises registered on SHE-LEAPS is bundled as a public aggregate from the Ministry annexure (4 Aug 2026, Release ID 2294306), total 11,22,871. It is exposed at `GET /api/v1/public-data/state-enterprises` and displayed in Reports. It is not a member count, current activity measure, order-readiness measure or Sangath customer list.
-
-No live LokOS, SHE-LEAPS, eSaras, GeM, ONDC or bank/UPI API credentials are bundled. The app can accept manually captured or structured data; official integrations require approved access and partner agreements.
-
-See [Data Provenance](docs/DATA_PROVENANCE.md) and [Integrations](docs/INTEGRATIONS.md).
-
-## Test and validation
-
-Backend tests:
-
-```powershell
+```bash
 cd backend
-..\.venv\Scripts\python.exe -m pytest -q
+python -m venv .venv
+# Linux / macOS / WSL
+source .venv/bin/activate
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Static checks:
+Frontend (second terminal):
 
-```powershell
-..\.venv\Scripts\python.exe -m compileall -q app tests
-..\.venv\Scripts\python.exe -m ruff check app tests
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-Frontend build:
+Set `VITE_API_BASE=http://127.0.0.1:8000/api/v1` in `frontend/.env.local` if it differs from the example. Local accounts and workflows require the API to be running. Cloud-backed AI/voice functions are disabled until local AWS credentials and the relevant service configuration are supplied.
 
-```powershell
-cd ..\frontend
-npm run build
+## Deployment quick start
+
+1. Install AWS CLI v2, Node.js 20+ and Bash/WSL on the deployment computer.
+2. Authenticate with AWS IAM Identity Center or an AWS CLI deployment profile; verify `aws sts get-caller-identity`.
+3. Confirm Bedrock access to `apac.amazon.nova-lite-v1:0` in `ap-south-1` and inspect current promotional credit eligibility.
+4. Build/validate the frontend and deploy Amplify from the repository using `amplify.yml`.
+5. Create the low-cost EC2 stack and deploy the backend:
+
+```bash
+export AWS_REGION=ap-south-1
+export STACK_NAME=sakhisarthi-ec2
+export FRONTEND_ORIGIN=https://main.<app-id>.amplifyapp.com
+./scripts/create-ec2-stack.sh
+./scripts/deploy-ec2.sh
 ```
 
-Validation in the build environment: Python syntax compilation passed; `pytest` completed with 12 passed and 2 skipped; a fresh Alembic migration and an API smoke test passed; all frontend JS/JSX files passed a parser syntax check. The two skipped tests require `pwdlib` and LangGraph, and the isolated build environment could not reach npm/PyPI registries. A full backend dependency install, real LangGraph integration run and Vite production bundle therefore remain to be run on a network-enabled development machine. See [Build Validation](docs/BUILD_VALIDATION.md). Do not treat syntax validation as a deployable frontend build.
+6. Set Amplify's `VITE_API_BASE` to the CloudFormation `ApiBaseUrl` output, then run `./scripts/set-frontend-origin.sh "$FRONTEND_ORIGIN"`.
+7. Verify `/health/ready`, sign-up, all six agent runs, private S3 upload, voice transcription and a PostgreSQL backup.
 
-## Important operational boundaries
+See [START_HERE](START_HERE.md) and [AWS Deployment](docs/AWS_DEPLOYMENT.md) before creating resources. AWS deployment resources are **not created automatically by this source archive**.
 
-- AI-generated extraction is draft-only; a leader confirms order terms.
-- Costing is deterministic. LLMs do not calculate money.
-- FairWork proposals are bounded by the shared per-member capacity budget and require member acceptance and leader approval.
-- Quality decisions are made by an authorised human inspector.
-- Earnings are posted only for accepted quantities at agreed task rates.
-- Corrections should be represented by explicit adjustment/reversal records, not edits to historical ledger entries.
-- Settlements require configured group approval quorum.
-- `mark-paid` records a reference for an externally executed payment. It **does not** transfer money.
-- Offline mode queues task-progress changes only. Quote acceptance, allocation approval, QC review and payment actions require a live authorised API request.
-- A single-group authorization model is implemented. Federation-wide access must not be enabled by assigning a role string; add explicit federation-to-group membership and test it first.
+## Security and financial boundaries
 
-## Repository map
+- Production never seeds demo operational data and never enables public read-only sample workspace mode by default.
+- LLM output is an untrusted proposal. Agent prompts do not get direct database writes or payment tools.
+- Costing, allocation constraints, earnings and settlement arithmetic are deterministic backend operations.
+- Group leaders and designated approvers confirm quotes, allocations and settlements. Human inspectors make consequential quality decisions.
+- Ledger rows are immutable; corrections use new adjustment/reversal records.
+- An internal settlement record is not proof that a bank/UPI transfer occurred. This build records payment reconciliation; real payouts require a separately authorised regulated payment integration.
+- Private S3 content is accessed through authenticated backend endpoints; no public bucket access is enabled.
+- Do not onboard real member or financial records until HTTPS, account isolation, backup restore, field consent and security checks are complete.
 
-```text
-backend/       FastAPI, SQLAlchemy models, Alembic, LangGraph agents and tests
-frontend/      React JSX application, offline store, PWA shell and styles
-data/          Public context metadata and clearly labelled sample templates
-docs/          Product, architecture, data, security, deployment and field guides
-scripts/       Windows and Unix setup / run scripts
-```
+## Current release status
 
-## Team
-
-Mandeep Singh · Ayush Dixit · Jitenshi Gautam · Palak Singh
-
-## License
-
-MIT for this starter repository unless a separate team or event policy requires a different project licence. Third-party packages and any partner datasets remain subject to their own licences and terms. Before publishing real SHG data or product photographs, secure the required permissions.
-
-
-## If a role workspace does not open
-
-The Vercel frontend cannot create a role workspace without a deployed FastAPI URL. Set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct` in Vercel Production, then redeploy. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`, and the synthetic preview backend must return a user from `/api/v1/workspace/session?role=leader`. The app now shows a connection screen with a retry action instead of remaining on the landing page. See `docs/VERCEL_DEPLOYMENT.md`.
-
-
-## Production public workspace preview
-
-For a read-only shared preview backed by synthetic data, see [`docs/RENDER_PUBLIC_WORKSPACE.md`](docs/RENDER_PUBLIC_WORKSPACE.md). Keep `DEMO_MODE=false` and `SEED_DEMO=false`; enable only `PUBLIC_WORKSPACE_MODE=true`.
-
-
-For Render deployment, set the service root directory to `backend`, use `pip install -r requirements.txt` as the build command and `bash start_render.sh` as the start command. The start script runs Alembic migrations before Uvicorn. See `docs/RENDER_PUBLIC_WORKSPACE.md`.
+SakhiSarthi is a hackathon/pilot source build, not a deployed or independently certified production service. Read [`docs/BUILD_VALIDATION.md`](docs/BUILD_VALIDATION.md) for checks completed in this environment and remaining account-side validation. In particular, a source-level parse is not a successful Amplify build, a CloudFormation deployment, or proof that a Bedrock request has succeeded in your AWS account.

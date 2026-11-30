@@ -1,6 +1,6 @@
 # Data Provenance and Responsible Use
 
-Sangath keeps national public statistics separate from the private operating data of a participating SHG.
+SakhiSarthi keeps national public statistics separate from the private operating data of a participating SHG.
 
 ## Official public context bundled with the app
 
@@ -19,7 +19,7 @@ Sangath keeps national public statistics separate from the private operating dat
 | Change in average monthly household income | +61% | IIM Ahmedabad evaluation, 6,531 respondents across 17 States/UTs | IIM Ahmedabad study as reported by PIB, 15 Nov 2026 |
 | Change in average monthly savings | +61.7% | Same evaluation scope | IIM Ahmedabad study as reported by PIB, 15 Nov 2026 |
 
-These are programme-level or study-level figures, not Sangath user counts, SHG operating records or impact produced by Sangath. The enterprise, credit and capitalisation figures are cumulative progress across FY 2023–24 to FY 2025–26, not current balances. Credit linkage does not imply a group has a particular approved loan amount. The Lakhpati Didi benchmark is based on **household income** of at least ₹1 lakh per year, not the individual member earnings recorded by Sangath. The IIM Ahmedabad changes are findings for the surveyed households, not a national causal estimate.
+These are programme-level or study-level figures, not SakhiSarthi user counts, SHG operating records or impact produced by SakhiSarthi. The enterprise, credit and capitalisation figures are cumulative progress across FY 2023–24 to FY 2025–26, not current balances. Credit linkage does not imply a group has a particular approved loan amount. The Lakhpati Didi benchmark is based on **household income** of at least ₹1 lakh per year, not the individual member earnings recorded by SakhiSarthi. The IIM Ahmedabad changes are findings for the surveyed households, not a national causal estimate.
 
 Primary source links:
 
@@ -32,20 +32,13 @@ Primary source links:
 
 The repository includes a public aggregate table in `data/public_she_leaps_state_enterprises.csv` and `.json`. It reproduces the 34 State/UT counts in the Ministry of Rural Development's SHE-LEAPS annexure (Release ID 2294306, 4 Aug 2026), total 11,22,871. The same aggregate is exposed read-only at `/api/v1/public-data/state-enterprises`.
 
-These are **enterprises registered on SHE-LEAPS** as presented in the annexure. They are not SHG member counts, are not necessarily currently active enterprises, do not indicate production capacity or order readiness, and are not Sangath customers. Do not use them to seed local member or order records.
+These are **enterprises registered on SHE-LEAPS** as presented in the annexure. They are not SHG member counts, are not necessarily currently active enterprises, do not indicate production capacity or order readiness, and are not SakhiSarthi customers. Do not use them to seed local member or order records.
 
 Source: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2294306&lang=2&reg=48
 
-## Open Government Data connector
+## Public catalogue reference (not a runtime integration)
 
-The OGD catalogue search listing showed **Village-wise Self Help Group (SHG) and Members Count**, updated 15 Nov 2026, but its resource metadata reported File size NA, Download NA and Reference URL NA. The catalogue page and Catalog API link did not expose a directly usable Data API resource ID during review on 27 Nov 2026.
-
-The connector is therefore disabled until both are supplied and verified:
-
-- `DATA_GOV_API_KEY`
-- `NRLM_RESOURCE_ID`
-
-Do not guess a resource identifier. Confirm it through the live OGD resource metadata/API. The connector returns raw records and metadata; map field names only after reviewing the actual schema and data dictionary.
+The OGD catalogue listing for **Village-wise Self Help Group (SHG) and Members Count** is retained as a source-research note only. Its resource identifier was not verified from the reviewed catalogue page. The SakhiSarthi AWS application does not call this catalogue, does not require an OGD API key and does not import public aggregates into SHG operational records.
 
 ## Local demonstration data
 

@@ -9,5 +9,5 @@ BACKEND_PID=$!
 (cd frontend && npm run dev) &
 FRONTEND_PID=$!
 trap 'kill "$BACKEND_PID" "$FRONTEND_PID" 2>/dev/null || true' EXIT INT TERM
-printf "Sangath web: http://localhost:5173\nAPI: http://127.0.0.1:8000\n"
+printf "SakhiSarthi web: http://localhost:5173\nAPI: http://127.0.0.1:8000\n"
 wait

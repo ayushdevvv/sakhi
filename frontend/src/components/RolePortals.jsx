@@ -10,11 +10,10 @@ function Header({ roleLabel, user, onSwitchWorkspace, onCreateAccount }) {
   return <header className="role-portal-header">
     <a className="landing-brand" href="#workspace">
       <span className="landing-brand-mark"><HeartHandshake size={20}/></span>
-      <span className="landing-brand-copy"><strong>Sangath</strong><small>WORK · TRUST · GROWTH</small></span>
+      <span className="landing-brand-copy"><strong>SakhiSarthi</strong><small>WORK · TRUST · GROWTH</small></span>
     </a>
     <div className="role-header-center"><span>{roleLabel}</span><small>{user?.full_name || "Workspace"}</small></div>
     <div className="role-header-actions">
-      <button className="role-create-account" onClick={onCreateAccount}>Create account <ArrowUpRight size={15}/></button>
       <button className="role-switch-workspace" onClick={onSwitchWorkspace}>Switch workspace</button>
     </div>
   </header>;

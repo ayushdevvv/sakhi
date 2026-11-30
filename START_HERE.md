@@ -1,98 +1,77 @@
-# Start Sangath (Windows, no Docker)
+# Start Here — SakhiSarthi
 
-Sangath is a React JSX + FastAPI application for women's SHG order fulfilment, production coordination and transparent earnings. The local application opens on a public landing page with four direct workspace choices.
+SakhiSarthi helps a women's self-help group manage the journey from buyer order to production and fair member earnings.
 
-## 1. Install prerequisites
+## 1. What is included
 
-- Python 3.11 or 3.12
-- Node.js 20 or newer and npm
-- Windows 10/11 with PowerShell
+- React + Vite PWA frontend.
+- FastAPI backend with JWT authentication, scoped roles and PostgreSQL/SQLite development support.
+- Six coordinated LangGraph agents: Order Intelligence, Costing & Pricing, FairWork Allocation, Production Coordination, Quality Assurance, and Earnings & Settlement.
+- Configurable, versioned production templates for food, textiles, handicrafts and other group products.
+- Deterministic costing, capacity-aware allocation, event-based production, QC review and member earnings ledger.
+- Community profiles/posts, hiring applications and passbooks.
+- AWS-only provider adapters for Bedrock, S3, Transcribe, Polly and optional SES.
+- CloudFormation for the low-cost EC2 backend, plus Amplify deployment configuration and scripts.
 
-## 2. Setup once
+## 2. Run locally
 
-Extract the ZIP, open PowerShell in the `Sangath_Production_Venture_Kit` folder, then run:
+Install Python 3.12+ and Node.js 20+.
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\setup_windows.ps1
-```
-
-This creates `.venv`, installs backend and frontend dependencies, and creates local environment files. It does not use Docker.
-
-## 3. Run both applications
-
-```powershell
-.\scripts\run_all.ps1
-```
-
-Open:
-
-- Web app: http://localhost:5173
-- API health: http://127.0.0.1:8000/health
-- API docs: http://127.0.0.1:8000/docs
-
-## 4. Choose a workspace
-
-The first page is the Sangath landing page. Choose one of the four roles and the application opens that workspace directly:
-
-- **SHG Leader:** orders, members, allocation, production, quality, earnings and group operations.
-- **SHG Member:** assigned work, progress updates and personal earnings.
-- **Buyer:** submitted orders, production progress and delivery status.
-- **Federation / NGO:** aggregate group and enterprise activity.
-
-Inside each workspace, **Create account** opens the account request form. Submitting the form records a pending onboarding request. It does not create an active account automatically; an authorised coordinator must verify the person and group before issuing access.
-
-Use **Switch workspace** to return to the landing page and select another role.
-
-## 5. Local access mode and security
-
-For a quick local walkthrough, the frontend uses `VITE_WORKSPACE_ENTRY_MODE=direct`. This provides direct role entry against seeded records. It is not authentication. A public hackathon preview may use a dedicated synthetic-data backend as described in `docs/VERCEL_DEPLOYMENT.md`; never connect it to real member, buyer or financial data.
-
-For a real deployment, set `VITE_WORKSPACE_ENTRY_MODE=account`, `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false`, use PostgreSQL, set a unique secret, enable durable LangGraph checkpoints and use the authenticated invitation and sign-in flow. Production startup refuses the local no-login mode. See `docs/DEPLOYMENT.md` and `docs/SECURITY.md`.
-
-## 6. Data and integration boundaries
-
-Sangath separates public programme context, synthetic local records and real participating-group records:
-
-- Public programme statistics are sourced and dated in `docs/DATA_PROVENANCE.md`.
-- The preloaded group, member, buyer, order, inventory, task and earnings records are synthetic local workspace records.
-- Real member identities, skills, availability, work and earnings must only be entered after field consent, privacy notices, access controls and an approved deployment are in place.
-
-No live LokOS, SHE-LEAPS, eSaras, GeM, ONDC, bank, UPI or BHASHINI partner credentials are bundled. Integrations require approved access and partner agreements. The OGD village dataset connector remains disabled until its resource identifier and schema are verified.
-
-## 7. Tests and build
-
-Backend tests:
-
-```powershell
+```bash
 cd backend
-..\.venv\Scripts\python.exe -m pytest -q
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Frontend production bundle:
+In a second terminal:
 
-```powershell
-cd ..\frontend
-npm run build
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-The package includes test and build notes in `docs/BUILD_VALIDATION.md`. Install dependencies from a network-enabled machine before running the frontend build.
+The default local API is `http://127.0.0.1:8000/api/v1`. Create an account in the UI. New accounts start with no fabricated orders, earnings or members. To use Bedrock locally, configure AWS CLI/Identity Center credentials for the developer and set the AWS variables in `backend/.env`; do not add static keys to source files.
 
-## Team
+## 3. AWS architecture
 
-Mandeep Singh · Ayush Dixit · Jitenshi Gautam · Palak Singh
+The supported deployment is:
 
+- **AWS Amplify**: React/Vite frontend.
+- **One EC2 Graviton `t4g.medium`**: FastAPI + LangGraph + PostgreSQL + Caddy HTTPS.
+- **Amazon Bedrock**: Nova Lite inference profile for all six agents and image evidence analysis.
+- **Amazon S3**: private uploads, voice media, transcripts and daily database backups.
+- **Amazon Transcribe**: speech input in supported Hindi, Kannada and Indian-English locales.
+- **Amazon Polly**: Hindi and Indian-English audio; Kannada response remains text because Polly does not expose a Kannada voice in this implementation.
+- **Secrets Manager + EC2 IAM instance profile**: generated JWT/database secrets and temporary AWS credentials; no permanent AWS access keys on the instance.
+- **Systems Manager and CloudWatch**: administration and logs.
 
-## Direct workspace entry troubleshooting
+This one-node layout avoids RDS, Fargate, ALB, ECR and NAT Gateway charges. It is suitable for a short hackathon or controlled pilot, not high availability. PostgreSQL shares the EC2 failure domain; daily backups are sent to S3.
 
-The public landing page does not need the backend. The four Join buttons require a reachable FastAPI backend. In Vercel Production, set `VITE_API_BASE=https://YOUR-API-HOST/api/v1` and `VITE_WORKSPACE_ENTRY_MODE=direct`, then redeploy. Check `https://YOUR-API-HOST/health` and `https://YOUR-API-HOST/api/v1/workspace/session?role=leader` first. The backend CORS allowlist must include `https://sakhixsetu.vercel.app`. See `docs/VERCEL_DEPLOYMENT.md` for the exact checklist.
+## 4. Deploy to AWS
 
+Read [`docs/AWS_DEPLOYMENT.md`](docs/AWS_DEPLOYMENT.md) in full before running deployment scripts. The short sequence is:
 
-## Production shared workspace preview
+1. Verify AWS account, region, remaining credits and Bedrock inference-profile access.
+2. Build and deploy frontend to Amplify using `amplify.yml`.
+3. Create the EC2 stack with `./scripts/create-ec2-stack.sh`.
+4. Deploy backend with `./scripts/deploy-ec2.sh`.
+5. Set `VITE_API_BASE` in Amplify to CloudFormation output `ApiBaseUrl` and update the exact Amplify CORS origin with `./scripts/set-frontend-origin.sh`.
+6. Verify API health, user signup, database migrations, Bedrock, S3, Transcribe, Polly and database backup.
 
-For the public role buttons on Render, keep `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`, then set `PUBLIC_WORKSPACE_MODE=true`. Ensure `LANGGRAPH_CHECKPOINT_URL` is configured and `alembic upgrade head` runs before Uvicorn starts. This mode seeds a separate synthetic tenant and allows unauthenticated reads only. See `docs/RENDER_PUBLIC_WORKSPACE.md`.
+Before provisioning, create a small AWS Budget and confirm the $100 promotional credit's expiry and eligible services in Billing → Credits. Credits do not mean every service, tax or charge is necessarily covered.
 
+## 5. Important safety constraints
 
-### Render production preview deployment
+- `SEED_DEMO=false`, `DEMO_MODE=false` and `PUBLIC_WORKSPACE_MODE=false` in production.
+- Agents propose; they do not autonomously approve quotes, allocations, product acceptance, ledger entries or payments.
+- Human group approval is required for settlement. A local ledger record does not execute a bank/UPI payment.
+- Member profiles are private until users opt in. Group records must stay group-scoped.
+- Do not load real SHG data until the deployment passes account-isolation, security, backup-restore and field-consent checks.
 
-For the separate read-only public workspace, set Render Root Directory to `backend`, Build Command to `pip install -r requirements.txt`, and Start Command to `bash start_render.sh`. Configure `PUBLIC_WORKSPACE_MODE=true` while keeping `ENVIRONMENT=production`, `DEMO_MODE=false` and `SEED_DEMO=false`. See `docs/RENDER_PUBLIC_WORKSPACE.md` for all required variables and verification URLs.
+## 6. What has not been done for you
+
+This archive does not create resources in your AWS account. It does not know the account's Bedrock access state, promotional-credit rules, Amplify app/domain, SES sender verification or live service quotas. A successful source package is not a successful AWS deployment. The exact validation gaps are listed in [`docs/BUILD_VALIDATION.md`](docs/BUILD_VALIDATION.md).

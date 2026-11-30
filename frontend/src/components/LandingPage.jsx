@@ -15,9 +15,9 @@ const roles = [
   },
   {
     key: "member",
-    title: "SHG Member",
-    description: "See your work, progress and earnings.",
-    action: "Join as a member",
+    title: "Independent worker",
+    description: "Build a profile, show your work and find opportunities.",
+    action: "Join as a worker",
     icon: HandHeart,
     tone: "sage",
   },
@@ -43,18 +43,18 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
   return (
     <div className="public-landing">
       <header className="landing-nav">
-        <a className="landing-brand" href="#home" aria-label="Sangath home">
+        <a className="landing-brand" href="#home" aria-label="SakhiSarthi home">
           <span className="landing-brand-mark"><HeartHandshake size={22} strokeWidth={2.1}/></span>
           <span className="landing-brand-copy">
-            <strong>Sangath</strong>
+            <strong>SakhiSarthi</strong>
             <small>WORK · TRUST · GROWTH</small>
           </span>
         </a>
         <nav className="landing-nav-links" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a>
-          <a href="#join-sangath">Who it serves</a>
+          <a href="#join-sakhisarthi">Who it serves</a>
         </nav>
-        <a className="landing-nav-cta" href="#join-sangath">Enter Sangath <ArrowUpRight size={16}/></a>
+        <div className="landing-nav-actions"><a className="landing-signin-link" href="/signin">Sign in</a><a className="landing-nav-cta" href="#join-sakhisarthi">Join SakhiSarthi <ArrowUpRight size={16}/></a></div>
       </header>
 
       <main id="home">
@@ -63,7 +63,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
             <div className="landing-eyebrow"><span/> A SHARED WORKSPACE FOR WOMEN-LED ENTERPRISES</div>
             <h1>Good work deserves a system that <em>works.</em></h1>
             <p className="landing-lede">
-              From the first buyer order to every member’s earnings, Sangath brings
+              From the first buyer order to every member’s earnings, SakhiSarthi brings
               collective production into one clear, dependable workspace.
             </p>
             <div className="landing-promise-list">
@@ -71,7 +71,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
               <span><Languages size={16}/> Local-language access</span>
               <span><Wifi size={16}/> Ready for low connectivity</span>
             </div>
-            <a className="landing-primary-button" href="#join-sangath">
+            <a className="landing-primary-button" href="#join-sakhisarthi">
               Find your workspace <ArrowRight size={17}/>
             </a>
             <div className="landing-hero-note">Built around the people behind every order.</div>
@@ -95,12 +95,12 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
           </div>
         </section>
 
-        <section className="landing-join-section" id="join-sangath">
+        <section className="landing-join-section" id="join-sakhisarthi">
           <div className="landing-section-heading">
             <div>
               <div className="landing-eyebrow">YOUR WORKSPACE STARTS HERE</div>
-              <h2>Join Sangath as</h2>
-              <p>{directEntry ? "Choose your role and enter the right workspace." : "Choose your role to request access to the right workspace."}</p>
+              <h2>Join SakhiSarthi as</h2>
+              <p>{directEntry ? "Choose your role and enter the right workspace." : "Create a new account or request partner access to get started."}</p>
             </div>
             <span className="landing-section-side-note">One platform.<br/>Many ways to grow.</span>
           </div>
@@ -139,7 +139,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
       <footer className="landing-footer">
         <a className="landing-brand landing-brand-footer" href="#home">
           <span className="landing-brand-mark"><HeartHandshake size={19}/></span>
-          <span className="landing-brand-copy"><strong>Sangath</strong><small>WORK · TRUST · GROWTH</small></span>
+          <span className="landing-brand-copy"><strong>SakhiSarthi</strong><small>WORK · TRUST · GROWTH</small></span>
         </a>
         <span>Collective work. Fair earnings.</span>
         <span>Made for India’s women-led enterprises</span>

@@ -94,13 +94,13 @@ def test_costing_rejects_invalid_margin_and_non_positive_quantity():
 def test_allocation_rejects_zero_piece_rate():
     import pytest
     with pytest.raises(ValueError, match="positive agreed piece rate"):
-        generate_fair_allocation(10, [{"id": "a", "skills": ["stitching"], "verified_skills": ["stitching"], "capacity_per_day": 20}],
+        generate_fair_allocation(10, [{"id": "a", "skills": ["stitching"], "verified_skills": ["stitching"], "capacity_per_day": 20, "available_today": True}],
                                  [{"name": "stitching", "skill": "stitching", "rate_paise": 0}])
 
 
 def test_allocation_does_not_assign_unverified_declared_skills():
     result = generate_fair_allocation(10, [
-        {"id": "a", "full_name": "A", "skills": ["stitching"], "verified_skills": [], "capacity_per_day": 20}
+        {"id": "a", "full_name": "A", "skills": ["stitching"], "verified_skills": [], "capacity_per_day": 20, "available_today": True}
     ], [{"name": "stitching", "skill": "stitching", "rate_paise": 100}], days_available=2)
     assert result["feasible"] is False
     assert result["allocations"] == []
@@ -111,3 +111,41 @@ def test_costing_rejects_negative_cost_components():
     import pytest
     with pytest.raises(ValueError, match="cannot be negative"):
         calculate_costing(10, {"materials_paise": -100, "labour_paise": 100})
+
+
+def test_fairwork_balances_equal_capacity_members_instead_of_filling_first_member():
+    members = [
+        {"id": "a", "full_name": "A", "skills": ["stitching"], "verified_skills": ["stitching"], "capacity_per_day": 60, "available_today": True},
+        {"id": "b", "full_name": "B", "skills": ["stitching"], "verified_skills": ["stitching"], "capacity_per_day": 60, "available_today": True},
+        {"id": "c", "full_name": "C", "skills": ["stitching"], "verified_skills": ["stitching"], "capacity_per_day": 60, "available_today": True},
+    ]
+    result = generate_fair_allocation(90, members, [{"name": "stitching", "skill": "stitching", "rate_paise": 100}], days_available=2)
+    by_member = {member_id: sum(row["planned_quantity"] for row in result["allocations"] if row["member_id"] == member_id)
+                 for member_id in ("a", "b", "c")}
+    assert result["feasible"] is True
+    assert sorted(by_member.values()) == [30, 30, 30]
+
+
+def test_fairwork_reduces_capacity_by_existing_approved_workload():
+    member = {"id": "a", "full_name": "A", "skills": ["stitching"], "verified_skills": ["stitching"],
+              "capacity_per_day": 50, "committed_work_units": 40, "available_today": True}
+    result = generate_fair_allocation(20, [member], [{"name": "stitching", "skill": "stitching", "rate_paise": 100}], days_available=1)
+    assert result["feasible"] is False
+    assert result["shortfall"] == 10
+
+
+def test_fairwork_uses_hour_budget_and_existing_committed_minutes():
+    member = {"id": "a", "full_name": "A", "skills": ["stitching"], "verified_skills": ["stitching"],
+              "available_hours_per_day": 2, "committed_minutes": 110, "available_today": True}
+    result = generate_fair_allocation(20, [member], [{"name": "stitching", "skill": "stitching", "rate_paise": 100, "minutes_per_unit": 1}], days_available=1)
+    assert result["feasible"] is False
+    assert result["shortfall"] == 10
+
+
+def test_allocation_does_not_assume_availability_when_profile_omits_it():
+    result = generate_fair_allocation(10, [
+        {"id": "a", "full_name": "A", "skills": ["stitching"], "verified_skills": ["stitching"], "capacity_per_day": 20}
+    ], [{"name": "stitching", "skill": "stitching", "rate_paise": 100}], days_available=2)
+    assert result["feasible"] is False
+    assert result["allocations"] == []
+    assert "No available members" in result["warnings"]

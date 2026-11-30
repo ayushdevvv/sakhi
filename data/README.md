@@ -1,4 +1,4 @@
-# Sangath data directory
+# SakhiSarthi data directory
 
 This folder contains public programme context, import templates and category examples. It deliberately contains no real SHG member identities or transaction records.
 

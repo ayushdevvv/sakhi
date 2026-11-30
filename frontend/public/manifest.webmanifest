@@ -1,6 +1,6 @@
 {
-  "name": "Sangath SHG Workspace",
-  "short_name": "Sangath",
+  "name": "SakhiSarthi SHG Workspace",
+  "short_name": "SakhiSarthi",
   "description": "Work, trust and transparent earnings for women's collective enterprises.",
   "start_url": "/",
   "display": "standalone",
@@ -8,7 +8,7 @@
   "theme_color": "#123d33",
   "icons": [
     {
-      "src": "/icons/sangath.svg",
+      "src": "/icons/sakhisarthi.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

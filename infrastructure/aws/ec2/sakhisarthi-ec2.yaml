@@ -1,0 +1,496 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Cost-optimised SakhiSarthi deployment: Amplify frontend, one Graviton EC2
+  API/database host, private S3, Amazon Bedrock, Transcribe, Polly and SES.
+
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t4g.medium
+    AllowedValues: [t4g.small, t4g.medium, t4g.large]
+    Description: t4g.medium (2 vCPU/4 GiB) is recommended for FastAPI, LangGraph and local PostgreSQL.
+  UbuntuArm64Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
+    Description: Latest Canonical Ubuntu 24.04 LTS ARM64 AMI from the AWS public SSM parameter.
+  KeyPairName:
+    Type: String
+    Default: ''
+    Description: Optional EC2 key pair. Leave blank to use AWS Systems Manager Session Manager only.
+  SshAllowedCidr:
+    Type: String
+    Default: ''
+    Description: Optional fixed public IPv4 CIDR for SSH (for example 203.0.113.10/32). Never use 0.0.0.0/0.
+  FrontendOrigin:
+    Type: String
+    Default: https://localhost
+    Description: Set this to the deployed AWS Amplify origin after creating the Amplify app.
+  ApiDomainName:
+    Type: String
+    Default: ''
+    Description: Optional custom API hostname already pointed at the EC2 Elastic IP. Blank uses IP.sslip.io for a free TLS-enabled hackathon hostname.
+  SesFromEmail:
+    Type: String
+    Default: ''
+    Description: Optional verified Amazon SES sender. Invites remain unavailable until configured and SES production access is approved.
+  RootVolumeGiB:
+    Type: Number
+    Default: 30
+    MinValue: 20
+    MaxValue: 100
+
+Conditions:
+  HasSshCidr: !Not [!Equals [!Ref SshAllowedCidr, '']]
+  HasKeyPair: !Not [!Equals [!Ref KeyPairName, '']]
+  HasCustomApiDomain: !Not [!Equals [!Ref ApiDomainName, '']]
+  HasSesFromEmail: !Not [!Equals [!Ref SesFromEmail, '']]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: sakhisarthi-vpc}]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: sakhisarthi-igw}]
+
+  AttachGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: sakhisarthi-public-subnet}]
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: AttachGateway
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      SubnetId: !Ref PublicSubnet
+
+  ApiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Public HTTPS/HTTP only; database stays bound to localhost.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags: [{Key: Name, Value: sakhisarthi-api-sg}]
+
+  OptionalSshIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: HasSshCidr
+    Properties:
+      GroupId: !GetAtt ApiSecurityGroup.GroupId
+      IpProtocol: tcp
+      FromPort: 22
+      ToPort: 22
+      CidrIp: !Ref SshAllowedCidr
+      Description: Explicitly restricted SSH source CIDR.
+
+  PrivateAppBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireAbandonedVoiceInput
+            Status: Enabled
+            Prefix: private/voice-input/
+            ExpirationInDays: 3
+          - Id: ExpireVoiceTranscripts
+            Status: Enabled
+            Prefix: private/voice-transcripts/
+            ExpirationInDays: 7
+          - Id: RetainRecentDatabaseBackups
+            Status: Enabled
+            Prefix: private/db-backups/
+            ExpirationInDays: 30
+          - Id: ExpireDeploymentPackages
+            Status: Enabled
+            Prefix: private/deployments/
+            ExpirationInDays: 7
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 2}
+      Tags: [{Key: Application, Value: SakhiSarthi}]
+
+  PrivateAppBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PrivateAppBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt PrivateAppBucket.Arn
+              - !Sub '${PrivateAppBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  JwtSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: SakhiSarthi JWT signing secret. Read only by the EC2 instance role.
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+      Tags: [{Key: Application, Value: SakhiSarthi}]
+
+  DatabasePassword:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Local PostgreSQL password for SakhiSarthi. Read only by the EC2 instance role.
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+      Tags: [{Key: Application, Value: SakhiSarthi}]
+
+  TranscribeDataAccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Allows Amazon Transcribe to read private SakhiSarthi recordings and write private transcripts.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: transcribe.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
+              ArnLike: {aws:SourceArn: !Sub 'arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:*'}
+      Policies:
+        - PolicyName: TranscribePrivateS3Media
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub '${PrivateAppBucket.Arn}/private/voice-input/*'
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource: !Sub '${PrivateAppBucket.Arn}/private/voice-transcripts/*'
+              - Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt PrivateAppBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix: [private/voice-input/*, private/voice-transcripts/*]
+              - Effect: Allow
+                Action: [s3:GetBucketLocation]
+                Resource: !GetAtt PrivateAppBucket.Arn
+
+  Ec2ApplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Instance profile for SakhiSarthi. Uses temporary credentials; no static AWS keys on disk.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+      Policies:
+        - PolicyName: SakhiSarthiAwsRuntime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: PrivateObjectStorage
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${PrivateAppBucket.Arn}/private/*'
+              - Sid: ListPrivateBucket
+                Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt PrivateAppBucket.Arn
+                Condition:
+                  StringLike: {s3:prefix: [private/*]}
+              - Sid: ReadBucketRegion
+                Effect: Allow
+                Action: [s3:GetBucketLocation]
+                Resource: !GetAtt PrivateAppBucket.Arn
+              - Sid: BedrockNovaLiteInferenceProfile
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:bedrock:*:*:inference-profile/apac.amazon.nova-lite-v1:0'
+                  - !Sub 'arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0'
+              - Sid: AwsSpeechServices
+                Effect: Allow
+                Action: [transcribe:StartTranscriptionJob, transcribe:GetTranscriptionJob, polly:SynthesizeSpeech]
+                Resource: '*'
+              - Sid: PassOnlyTranscribeRole
+                Effect: Allow
+                Action: [iam:PassRole]
+                Resource: !GetAtt TranscribeDataAccessRole.Arn
+                Condition: {StringEquals: {iam:PassedToService: transcribe.amazonaws.com}}
+              - Sid: ReadApplicationSecrets
+                Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: [!Ref JwtSecret, !Ref DatabasePassword]
+      Tags: [{Key: Application, Value: SakhiSarthi}]
+
+
+  OptionalSesSendingPolicy:
+    Type: AWS::IAM::Policy
+    Condition: HasSesFromEmail
+    Properties:
+      PolicyName: SakhiSarthiVerifiedSesSender
+      Roles: [!Ref Ec2ApplicationRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [ses:SendEmail]
+            Resource: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesFromEmail}'
+
+  Ec2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Ec2ApplicationRole]
+
+  ApiInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: [AttachGateway, PublicSubnetRouteAssociation]
+    Properties:
+      ImageId: !Ref UbuntuArm64Ami
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref Ec2InstanceProfile
+      KeyName: !If [HasKeyPair, !Ref KeyPairName, !Ref 'AWS::NoValue']
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: false
+          DeleteOnTermination: true
+          SubnetId: !Ref PublicSubnet
+          GroupSet: [!Ref ApiSecurityGroup]
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: !Ref RootVolumeGiB
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          exec > >(tee -a /var/log/sakhisarthi-bootstrap.log) 2>&1
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y ca-certificates curl gnupg jq awscli postgresql postgresql-contrib \
+            python3.12 python3.12-venv python3.12-dev build-essential libpq-dev \
+            unzip snapd ufw unattended-upgrades
+          systemctl enable --now postgresql
+          systemctl enable --now snapd.socket || true
+          snap install amazon-ssm-agent --classic || true
+          systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
+
+          mkdir -p /etc/apt/keyrings
+          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o /etc/apt/keyrings/caddy-stable-archive-keyring.gpg
+          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
+          apt-get update
+          apt-get install -y caddy
+          mkdir -p /var/log/caddy
+          chown -R caddy:caddy /var/log/caddy
+          systemctl enable caddy
+
+          mkdir -p /opt/sakhisarthi/releases /etc/sakhisarthi /var/log/sakhisarthi
+          useradd --system --home /opt/sakhisarthi --shell /usr/sbin/nologin sakhisarthi || true
+          chown -R sakhisarthi:sakhisarthi /opt/sakhisarthi /var/log/sakhisarthi
+          chmod 750 /etc/sakhisarthi
+
+          APP_SECRET=$(aws secretsmanager get-secret-value --secret-id '${JwtSecret}' --query SecretString --output text --region '${AWS::Region}')
+          DB_PASSWORD=$(aws secretsmanager get-secret-value --secret-id '${DatabasePassword}' --query SecretString --output text --region '${AWS::Region}')
+          sudo -u postgres psql -c "CREATE ROLE sakhisarthi LOGIN PASSWORD '$DB_PASSWORD'" || true
+          sudo -u postgres psql -c "ALTER ROLE sakhisarthi WITH LOGIN PASSWORD '$DB_PASSWORD'"
+          sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='sakhisarthi'" | grep -q 1 || sudo -u postgres createdb -O sakhisarthi sakhisarthi
+
+          cat > /etc/sakhisarthi/sakhisarthi.env <<ENVVARS
+          APP_NAME="SakhiSarthi API"
+          ENVIRONMENT=production
+          SECRET_KEY=$APP_SECRET
+          DATABASE_HOST=127.0.0.1
+          DATABASE_PORT=5432
+          DATABASE_NAME=sakhisarthi
+          DATABASE_USER=sakhisarthi
+          DATABASE_PASSWORD=$DB_PASSWORD
+          DATABASE_SSLMODE=disable
+          LANGGRAPH_CHECKPOINT_ENABLED=true
+          AWS_REGION=${AWS::Region}
+          AWS_BEDROCK_ENABLED=true
+          BEDROCK_MODEL_ID=apac.amazon.nova-lite-v1:0
+          AWS_S3_BUCKET=${PrivateAppBucket}
+          AWS_S3_PREFIX=private
+          AWS_TRANSCRIBE_ENABLED=true
+          AWS_TRANSCRIBE_ROLE_ARN=${TranscribeDataAccessRole.Arn}
+          AWS_POLLY_ENABLED=true
+          AWS_SES_FROM_EMAIL=${SesFromEmail}
+          CORS_ORIGINS=${FrontendOrigin}
+          FRONTEND_URL=${FrontendOrigin}
+          UPLOAD_DIR=/var/lib/sakhisarthi/uploads
+          DEMO_MODE=false
+          SEED_DEMO=false
+          PUBLIC_WORKSPACE_MODE=false
+          SESSION_COOKIE_SECURE=true
+          ENVVARS
+          chown root:sakhisarthi /etc/sakhisarthi/sakhisarthi.env
+          chmod 640 /etc/sakhisarthi/sakhisarthi.env
+
+          curl -fsSL https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/arm64/latest/amazon-cloudwatch-agent.deb -o /tmp/amazon-cloudwatch-agent.deb
+          dpkg -i -E /tmp/amazon-cloudwatch-agent.deb
+          cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CWAGENT'
+          {
+            "logs": {
+              "logs_collected": {
+                "files": {
+                  "collect_list": [
+                    {"file_path":"/var/log/sakhisarthi/api.log","log_group_name":"/sakhisarthi/api","log_stream_name":"{instance_id}"},
+                    {"file_path":"/var/log/caddy/access.log","log_group_name":"/sakhisarthi/caddy","log_stream_name":"{instance_id}"},
+                    {"file_path":"/var/log/postgresql/postgresql-16-main.log","log_group_name":"/sakhisarthi/postgresql","log_stream_name":"{instance_id}"}
+                  ]
+                }
+              }
+            }
+          }
+          CWAGENT
+          /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json -s || true
+
+          TOKEN=$(curl -sS -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 21600' http://169.254.169.254/latest/api/token)
+          PUBLIC_IP=''
+          for attempt in $(seq 1 90); do
+            PUBLIC_IP=$(curl -sS -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/public-ipv4 || true)
+            if [ -n "$PUBLIC_IP" ]; then break; fi
+            sleep 5
+          done
+          if [ -z "$PUBLIC_IP" ]; then echo 'Elastic IP was not attached before timeout'; exit 1; fi
+          if [ -n '${ApiDomainName}' ]; then API_HOST='${ApiDomainName}'; else API_HOST="$PUBLIC_IP.sslip.io"; fi
+          printf '%s\n' "$API_HOST" > /etc/sakhisarthi/api-host
+          cat > /etc/caddy/Caddyfile <<CADDYFILE
+          $API_HOST {
+            encode zstd gzip
+            log {
+              output file /var/log/caddy/access.log
+            }
+            reverse_proxy 127.0.0.1:8000
+          }
+          CADDYFILE
+          systemctl restart caddy
+          systemctl enable unattended-upgrades
+          ufw --force reset || true
+          ufw default deny incoming || true
+          ufw default allow outgoing || true
+          ufw allow 80/tcp || true
+          ufw allow 443/tcp || true
+          if [ -n '${SshAllowedCidr}' ]; then ufw allow from '${SshAllowedCidr}' to any port 22 proto tcp || true; fi
+          ufw --force enable || true
+          echo 'SakhiSarthi EC2 base bootstrap complete. Deploy the backend with scripts/deploy-ec2.sh.'
+      Tags:
+        - {Key: Name, Value: sakhisarthi-api}
+        - {Key: Application, Value: SakhiSarthi}
+
+  ApiElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: AttachGateway
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref ApiInstance
+      Tags: [{Key: Name, Value: sakhisarthi-api-eip}]
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /sakhisarthi/api
+      RetentionInDays: 7
+
+  CaddyLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /sakhisarthi/caddy
+      RetentionInDays: 7
+
+  PostgresLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /sakhisarthi/postgresql
+      RetentionInDays: 7
+
+Outputs:
+  InstanceId:
+    Description: EC2 instance ID; managed through AWS Systems Manager.
+    Value: !Ref ApiInstance
+  PublicIp:
+    Description: Elastic IPv4 address.
+    Value: !Ref ApiElasticIp
+  ApiHost:
+    Description: API HTTPS hostname. Wait until Caddy has obtained its certificate.
+    Value: !If [HasCustomApiDomain, !Ref ApiDomainName, !Sub '${ApiElasticIp}.sslip.io']
+  ApiBaseUrl:
+    Description: Add this exact value as VITE_API_BASE in AWS Amplify.
+    Value: !If [HasCustomApiDomain, !Sub 'https://${ApiDomainName}/api/v1', !Sub 'https://${ApiElasticIp}.sslip.io/api/v1']
+  S3BucketName:
+    Description: Private S3 bucket for documents, evidence, audio and database backups.
+    Value: !Ref PrivateAppBucket
+  TranscribeRoleArn:
+    Description: Role passed to Amazon Transcribe for private S3 input/output.
+    Value: !GetAtt TranscribeDataAccessRole.Arn
+  Ec2RoleArn:
+    Description: Instance role used by the backend to call AWS services.
+    Value: !GetAtt Ec2ApplicationRole.Arn

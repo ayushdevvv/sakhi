@@ -1,84 +1,72 @@
-# Architecture
+# SakhiSarthi Architecture
 
-## System overview
+## Application shape
 
-```text
-React JSX PWA
-  ├─ Leader workspace
-  ├─ Member portal
-  ├─ Buyer / order workflows
-  ├─ IndexedDB offline queue (task progress only)
-  └─ API client (JWT in secured deployments; fixed demo-role header in local preview only)
-          │ HTTPS in production
-          ▼
-FastAPI + Uvicorn
-  ├─ Authentication and role checks (JWT in secured deployments; dev-only seeded demo actor in local preview)
-  ├─ Group/tenant boundary checks
-  ├─ Order and quotation services
-  ├─ Production and inventory services
-  ├─ Quality and financial ledger
-  ├─ Settlement approval workflow
-  ├─ Private file service
-  ├─ LangGraph orchestration
-  └─ External provider adapters
-          │
-          ├── SQLAlchemy 2 + Alembic ── PostgreSQL (production)
-          │                         └── SQLite (local demo)
-          ├── LangGraph PostgresSaver (production)
-          ├── Local private file directory (persistent disk required)
-          ├── Optional Groq structured extraction
-          ├── Optional BHASHINI translation pipeline
-          └── Optional data.gov.in resource connector
-```
-
-## Architectural choices
-
-### Modular monolith
-
-The core is a modular FastAPI application rather than early microservices. The first product needs strong transactional boundaries and simple deployment. Domain services are kept separate from agent orchestration so a model provider can be replaced without rewriting the business rules.
-
-### Deterministic core, probabilistic assistant
-
-- Costing uses integer paise and a fixed gross-margin equation.
-- Allocation uses a deterministic, capacity-constrained proposal algorithm.
-- QC acceptance is a human decision.
-- Earnings are calculated from accepted task quantities and agreed task rates.
-- Settlement quorum is checked in application logic and stored as approval rows.
-- LLM extraction creates a draft only. Missing values are not invented intentionally and must be confirmed.
-
-### Data isolation
-
-Every operational row belongs to a group and organisation. Request handlers check the authenticated user's group before reading or mutating a record. Members are limited to their own tasks and earnings; group-level settlement totals are role-restricted. The `federation_admin` label does not grant cross-group access. Implement an explicit mapping table and security tests before enabling federation access.
-
-### Offline behaviour
-
-The PWA caches the app shell, not authenticated API responses. Dexie stores only queued task progress/blocker mutations. The backend applies idempotency keys, checks ownership, group and task approval state, and returns conflict statuses. Quotes, allocations, QC approvals and settlements require online API calls.
-
-### Durable workflow state
-
-Local development uses LangGraph `MemorySaver`. Production startup refuses to run without a PostgreSQL checkpointer URL. The graph records node traces and workflow outputs in the Sangath database. Configure and test checkpoint retention and database privileges before production.
-
-## Order state model
+SakhiSarthi is a modular monolith for identity, tenant boundaries and consequential business state, with a separate logical agent layer orchestrated through LangGraph. This avoids splitting a hackathon product into operationally expensive microservices while preserving provider boundaries.
 
 ```text
-draft → quoted → accepted → in_production → quality_review
-      → ready_for_dispatch → delivered → settled
+Members / SHG leaders / buyers / treasurer / inspector
+                         |
+                AWS Amplify · React PWA
+                         |
+             HTTPS · Caddy reverse proxy
+                         |
+         EC2 Graviton · FastAPI modular monolith
+             |            |              |
+        PostgreSQL    LangGraph       AWS SDK
+        + durable     workflows          |
+        checkpoints   / six agents       +-- Amazon Bedrock Nova Lite
+             |                           +-- Amazon S3
+             +-- business engines        +-- Amazon Transcribe
+                 costing                 +-- Amazon Polly
+                 allocation              +-- Amazon SES (optional)
+                 production/QC/ledger
 ```
 
-The API restricts costing after quote acceptance and allocation generation until a quote is accepted. A complete dispatch and delivery lifecycle is represented in the product model and UI, but external courier integration and a buyer-side confirmation portal remain future integration work.
+## AWS deployment boundary
 
-## Financial integrity
+The current cost-optimised hackathon path is Amplify plus one EC2 Graviton instance. PostgreSQL runs locally on encrypted gp3 EBS and stores both application data and durable LangGraph checkpoints. Daily PostgreSQL custom-format dumps are copied to a private S3 bucket. EC2 receives temporary AWS credentials through an instance profile. Secrets Manager provides a generated JWT secret and PostgreSQL password. Systems Manager is the default administrative path; SSH is disabled unless a fixed source CIDR and key pair are explicitly supplied.
 
-- Currency is stored in integer paise.
-- Settlement lines are task-specific to avoid blending multiple piece rates.
-- Payout rows are separate negative ledger entries.
-- The `mark-paid` route records an external payment reference only.
-- Never expose service-role credentials or database admin access to the browser.
+This is a single failure domain. Do not describe it as high availability. A longer-lived production deployment should move PostgreSQL to RDS Multi-AZ, use separate API/worker compute, apply stronger edge protection and verify point-in-time restore procedures.
 
-## File handling
+## Six governed agents
 
-Private uploads are group-scoped, use generated storage names and validate declared MIME type, extension, size and basic file signatures. Images may be served inline; documents download as attachments. Local disk must be mounted persistently. For multi-instance deployment, replace this storage service with an authenticated private object store adapter and short-lived signed URLs.
+| Agent | Inputs | Permitted output | Not permitted |
+|---|---|---|---|
+| Order Intelligence | Text, image/PDF text, buyer requirements | Draft order fields and missing questions | Accept order or commit price |
+| Costing & Pricing | Versioned BOM, labour rates, supplier quotes | Cost/price explanation and scenarios | Invent rates or approve quote |
+| FairWork | Verified skills, dated availability, capacity, existing workload | Capacity-constrained allocation proposal | Silently assign/remove work |
+| Production Coordination | Task events, deadlines, inventory and blockers | Delay/shortage/recovery recommendation | Confirm progress or reallocate directly |
+| Quality Assurance | Template QC checks, measurements and image evidence | Checklist and suspected findings | Accept/reject batch without inspector |
+| Earnings & Settlement | Accepted quantities, agreed rates, ledger history | Reconciliation and statement explanation | Edit ledger, approve or pay settlement |
 
-## Observability
+Agent responses are untrusted, structured recommendations. Tools expose authorised domain operations only. Consequential writes stay in FastAPI services and use role checks, transactions, audit events and explicit approvals.
 
-The current API includes health/readiness endpoints and audit events. Before production, wire structured application logs, request IDs, metrics, tracing, error reporting and alerts to the hosting provider or an OpenTelemetry-compatible stack.
+## Domain-engine rules
+
+- Costing uses deterministic arithmetic, including material, labour, packaging, overhead/quality, transport and wastage inputs. Unknown costs remain unknown rather than being invented.
+- Allocation sums to the requested stage quantity, respects verified skill and declared capacity, and exposes the explanation. Members confirm assignments.
+- Production progress is an append-only event history. Offline commands carry idempotency identifiers and account scope.
+- QC uses a versioned checklist. AI may flag suspected defects; a human inspector determines acceptance and rework.
+- Money is stored in integer paise. A posted ledger row is immutable; corrections use an explicit adjustment/reversal. Settlement requires configured group approval.
+- A ledger entry does not prove an external payment. Payout attempts require an authorised payment partner integration.
+
+## Product template engine
+
+A versioned template defines product category, specifications, materials/BOM, ordered production operations, required skills, labour rules, quality checkpoints, packaging and delivery instructions. An order stores the version snapshot that was used at quote/acceptance time. Later template edits do not change accepted order terms.
+
+## Tenant and access isolation
+
+Every operational record is associated with an organisation and SHG group. Routes verify group membership before reading or mutating records. Members are restricted to their own tasks and earnings; finance, inspection and leadership capabilities are role-gated. Federation-wide cross-group access is not implied; it must be modelled and tested explicitly before use.
+
+## Offline-first boundary
+
+The PWA caches authorised tasks/instructions and queues member progress events with a mutation UUID, originating account, device ID and base version. Server-side deduplication and conflict checks apply when online again. Order acceptance, quote approval, settlement approval and payout remain online-only.
+
+## Language and voice
+
+Amazon Transcribe handles speech-to-text for enabled locales. Extracted task updates are drafts until the member confirms the interpreted quantity/blocker. Amazon Polly speaks supported Hindi/Indian-English statements. The application does not claim Kannada Polly synthesis; Kannada content remains readable text. Voice recordings and transcript artifacts are placed in private S3 with lifecycle retention.
+
+## Observability and recovery
+
+CloudWatch collects API, Caddy and PostgreSQL logs. A daily `pg_dump` is stored in private S3. The deployment must test a restore to a new database before real financial records are entered. Logs must not include JWTs, credentials, full personal profiles or sensitive audio contents.

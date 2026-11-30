@@ -1,7 +1,7 @@
 from __future__ import annotations
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from uuid import uuid4
-from sqlalchemy import String, Boolean, DateTime, ForeignKey, Integer, BigInteger, Text, UniqueConstraint, Index
+from sqlalchemy import String, Boolean, DateTime, Date, ForeignKey, Integer, BigInteger, Text, UniqueConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import JSON
 from app.db.base import Base
@@ -66,9 +66,10 @@ class MemberProfile(Base):
     member_code: Mapped[str] = mapped_column(String(32), nullable=False)
     skills: Mapped[list] = mapped_column(JSON, default=list)
     skill_levels: Mapped[dict] = mapped_column(JSON, default=dict)
-    available_hours_per_day: Mapped[int] = mapped_column(Integer, default=4)
-    capacity_per_day: Mapped[int] = mapped_column(Integer, default=40)
-    available_today: Mapped[bool] = mapped_column(Boolean, default=True)
+    available_hours_per_day: Mapped[int] = mapped_column(Integer, default=0)
+    capacity_per_day: Mapped[int] = mapped_column(Integer, default=0)
+    available_today: Mapped[bool] = mapped_column(Boolean, default=False)
+    availability_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     preferred_work: Mapped[list] = mapped_column(JSON, default=list)
     verified_skills: Mapped[list] = mapped_column(JSON, default=list)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -87,6 +88,48 @@ class ProductTemplate(Base):
     qc_checks: Mapped[list] = mapped_column(JSON, default=list)
     instructions: Mapped[dict] = mapped_column(JSON, default=dict)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ProductTemplateVersion(Base):
+    __tablename__ = "product_template_versions"
+    __table_args__ = (UniqueConstraint("template_id", "version", name="uq_template_version_number"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    template_id: Mapped[str] = mapped_column(ForeignKey("product_templates.id"), nullable=False, index=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    schema_json: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Supplier(Base):
+    __tablename__ = "suppliers"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    contact_name: Mapped[str | None] = mapped_column(String(140))
+    email: Mapped[str | None] = mapped_column(String(255))
+    phone: Mapped[str | None] = mapped_column(String(24))
+    location: Mapped[str | None] = mapped_column(String(180))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SupplierQuote(Base):
+    __tablename__ = "supplier_quotes"
+    __table_args__ = (Index("ix_supplier_quotes_material", "organization_id", "material_name", "created_at"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), nullable=False, index=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("shg_groups.id"), nullable=False, index=True)
+    supplier_id: Mapped[str] = mapped_column(ForeignKey("suppliers.id"), nullable=False, index=True)
+    material_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    unit: Mapped[str] = mapped_column(String(40), default="unit")
+    unit_price_paise: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    minimum_quantity: Mapped[int] = mapped_column(Integer, default=1)
+    lead_time_days: Mapped[int] = mapped_column(Integer, default=0)
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -111,6 +154,7 @@ class Order(Base):
     group_id: Mapped[str] = mapped_column(ForeignKey("shg_groups.id"), nullable=False)
     buyer_id: Mapped[str | None] = mapped_column(ForeignKey("buyers.id"), nullable=True)
     template_id: Mapped[str | None] = mapped_column(ForeignKey("product_templates.id"), nullable=True)
+    template_version_id: Mapped[str | None] = mapped_column(ForeignKey("product_template_versions.id"), nullable=True)
     order_code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     product_name: Mapped[str] = mapped_column(String(180), nullable=False)
     category: Mapped[str] = mapped_column(String(80), default="other")
@@ -356,3 +400,45 @@ class OnboardingRequest(Base):
     message: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(24), default="pending", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CommunityProfile(Base):
+    """Worker-controlled profile fields shared with the SakhiSarthi community."""
+    __tablename__ = "community_profiles"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    bio: Mapped[str | None] = mapped_column(Text)
+    city: Mapped[str | None] = mapped_column(String(120))
+    state: Mapped[str | None] = mapped_column(String(100))
+    skills: Mapped[list] = mapped_column(JSON, default=list)
+    work_samples: Mapped[list] = mapped_column(JSON, default=list)
+    available_for_work: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    profile_visible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class CommunityPost(Base):
+    """Community posts: work showcases, worker availability and hiring notices."""
+    __tablename__ = "community_posts"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    author_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    post_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    skills: Mapped[list] = mapped_column(JSON, default=list)
+    work_sample_url: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
+class CommunityApplication(Base):
+    """A worker's recorded response to a community hiring post."""
+    __tablename__ = "community_applications"
+    __table_args__ = (UniqueConstraint("post_id", "applicant_id", name="uq_community_application_per_worker"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    post_id: Mapped[str] = mapped_column(ForeignKey("community_posts.id"), nullable=False, index=True)
+    applicant_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    message: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(24), default="submitted", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

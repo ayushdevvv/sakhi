@@ -2,7 +2,7 @@ import React from "react";
 import {
   LayoutDashboard, ShoppingBag, Users, WandSparkles, Siren, ClipboardCheck,
   Wallet, Package, ChartNoAxesCombined, Settings, ChevronRight,
-  HeartHandshake, Leaf, ArrowLeftRight
+  HeartHandshake, Leaf, ArrowLeftRight, UsersRound, BrainCircuit, Truck
 } from "lucide-react";
 
 const items = [
@@ -15,7 +15,10 @@ const items = [
   { key: "earnings", label: "Earnings & payments", icon: Wallet },
   { key: "inventory", label: "Materials & stock", icon: Package, section: "OPERATIONS" },
   { key: "templates", label: "Production templates", icon: Leaf },
+  { key: "suppliers", label: "Supplier network", icon: Truck },
+  { key: "agents", label: "Agent Studio", icon: BrainCircuit, section: "INTELLIGENCE" },
   { key: "reports", label: "Reports & insights", icon: ChartNoAxesCombined },
+  { key: "community", label: "Community & hiring", icon: UsersRound, section: "NETWORK" },
   { key: "settings", label: "Settings & data", icon: Settings, section: "ADMINISTRATION" },
 ];
 
@@ -23,12 +26,12 @@ export default function Sidebar({ active, onNavigate, user, onSwitchWorkspace })
   return <aside className="sidebar">
     <div className="brand-lockup">
       <div className="brand-mark"><HeartHandshake size={22} strokeWidth={2.2}/></div>
-      <div><div className="brand-name">Sangath<span>®</span></div><div className="brand-caption">WORK · TRUST · GROWTH</div></div>
+      <div><div className="brand-name">SakhiSarthi<span>®</span></div><div className="brand-caption">WORK · TRUST · GROWTH</div></div>
       <button className="icon-button sidebar-toggle" aria-label="Collapse menu"><span>☰</span></button>
     </div>
     <div className="workspace-switch">
       <div className="workspace-icon"><Leaf size={17}/></div>
-      <div className="workspace-copy"><small>YOUR GROUP</small><strong>Udaan Mahila SHG</strong></div>
+      <div className="workspace-copy"><small>YOUR WORKSPACE</small><strong>Your SakhiSarthi workspace</strong></div>
       <ChevronRight size={15}/>
     </div>
     <nav className="nav-list">

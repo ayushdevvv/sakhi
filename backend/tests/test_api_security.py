@@ -34,32 +34,32 @@ def bearer(client: TestClient, email: str, password: str) -> dict[str, str]:
 
 
 def test_member_cannot_view_another_members_earnings(client: TestClient):
-    headers = bearer(client, "member@sangath.demo", "Member@Sangath2026!")
+    headers = bearer(client, "member@sakhisarthi.demo", "Member@SakhiSarthi2026!")
     with SessionLocal() as db:
-        other = db.scalar(select(User).where(User.email == "member2@sangath.demo"))
+        other = db.scalar(select(User).where(User.email == "member2@sakhisarthi.demo"))
         assert other is not None
     response = client.get(f"/api/v1/earnings?member_id={other.id}", headers=headers)
     assert response.status_code == 403
 
 
 def test_member_cannot_self_verify_skills_or_change_capacity(client: TestClient):
-    headers = bearer(client, "member@sangath.demo", "Member@Sangath2026!")
+    headers = bearer(client, "member@sakhisarthi.demo", "Member@SakhiSarthi2026!")
     me = client.get("/api/v1/auth/me", headers=headers).json()
     response = client.patch(f"/api/v1/members/{me['id']}", headers=headers, json={"verified_skills": ["stitching"], "capacity_per_day": 500})
     assert response.status_code == 403
 
 
 def test_member_cannot_inspect_another_members_task(client: TestClient):
-    headers = bearer(client, "member@sangath.demo", "Member@Sangath2026!")
+    headers = bearer(client, "member@sakhisarthi.demo", "Member@SakhiSarthi2026!")
     with SessionLocal() as db:
-        other_task = db.scalar(select(ProductionTask).join(User, ProductionTask.assigned_user_id == User.id).where(User.email == "member2@sangath.demo"))
+        other_task = db.scalar(select(ProductionTask).join(User, ProductionTask.assigned_user_id == User.id).where(User.email == "member2@sakhisarthi.demo"))
         assert other_task is not None
     response = client.post(f"/api/v1/tasks/{other_task.id}/inspections", headers=headers, json={"submitted_quantity": 1})
     assert response.status_code == 403
 
 
 def test_leader_dashboard_handles_sqlite_datetime_roundtrip(client: TestClient):
-    headers = bearer(client, "leader@sangath.demo", "Leader@Sangath2026!")
+    headers = bearer(client, "leader@sakhisarthi.demo", "Leader@SakhiSarthi2026!")
     response = client.get("/api/v1/dashboard", headers=headers)
     assert response.status_code == 200, response.text
     assert "active_orders" in response.json().get("metrics", {})
@@ -77,9 +77,9 @@ def test_demo_role_header_switches_to_member_scope(client: TestClient):
     session = client.get("/api/v1/demo/session?role=member")
     assert session.status_code == 200, session.text
     assert session.json()["role"] == "member"
-    tasks = client.get("/api/v1/tasks/mine", headers={"X-Sangath-Demo-Role": "member"})
+    tasks = client.get("/api/v1/tasks/mine", headers={"X-SakhiSarthi-Demo-Role": "member"})
     assert tasks.status_code == 200, tasks.text
-    dashboard = client.get("/api/v1/dashboard", headers={"X-Sangath-Demo-Role": "member"})
+    dashboard = client.get("/api/v1/dashboard", headers={"X-SakhiSarthi-Demo-Role": "member"})
     assert dashboard.status_code == 403
 
 
@@ -100,13 +100,13 @@ def test_public_workspace_mode_is_read_only_and_uses_isolated_sample_tenant(clie
         assert actor["public_preview"] is True
         assert actor["read_only"] is True
 
-        headers = {"X-Sangath-Workspace-Role": "leader"}
+        headers = {"X-SakhiSarthi-Workspace-Role": "leader"}
         dashboard = client.get("/api/v1/dashboard", headers=headers)
         assert dashboard.status_code == 200, dashboard.text
 
         member_session = client.get("/api/v1/workspace/session?role=member")
         assert member_session.status_code == 200
-        member_headers = {"X-Sangath-Workspace-Role": "member"}
+        member_headers = {"X-SakhiSarthi-Workspace-Role": "member"}
         tasks = client.get("/api/v1/tasks/mine", headers=member_headers)
         assert tasks.status_code == 200, tasks.text
 
