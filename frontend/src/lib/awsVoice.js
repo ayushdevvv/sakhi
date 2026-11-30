@@ -30,15 +30,25 @@ export async function transcribeWithAws(blob, languageCode) {
   const form = new FormData();
   form.append("file", blob, `sakhi-update.${extension}`);
   form.append("language_code", languageCode);
-  const started = await api("/voice/transcriptions", { method: "POST", body: form, timeoutMs: 30000 });
+  let started;
+  try {
+    started = await api("/voice/transcriptions", { method: "POST", body: form, timeoutMs: 30000 });
+  } catch {
+    throw new Error("Voice input is temporarily unavailable. Please try again or type the update instead.");
+  }
   for (let attempt = 0; attempt < 60; attempt += 1) {
     await sleep(1500);
-    const status = await api(`/voice/transcriptions/${encodeURIComponent(started.job_name)}`, { timeoutMs: 15000 });
+    let status;
+    try {
+      status = await api(`/voice/transcriptions/${encodeURIComponent(started.job_name)}`, { timeoutMs: 15000 });
+    } catch {
+      throw new Error("We could not finish processing that voice note. Please try again or type the update instead.");
+    }
     if (status.status === "completed") {
-      if (!status.transcript) throw new Error("Amazon Transcribe returned an empty transcript. Please type the update instead.");
+      if (!status.transcript) throw new Error("We could not recognise the recording clearly. Please try again or type the update instead.");
       return status.transcript;
     }
-    if (status.status === "failed") throw new Error(status.failure_reason || "Amazon Transcribe could not process this recording.");
+    if (status.status === "failed") throw new Error("The recording could not be processed. Please try again or type the update instead.");
   }
   throw new Error("Transcription is taking longer than expected. Please check again or type the update.");
 }
@@ -51,7 +61,26 @@ export async function playAwsSpeech(text, languageCode) {
   });
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
-  audio.addEventListener("ended", () => URL.revokeObjectURL(url), { once: true });
-  audio.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
-  await audio.play();
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    URL.revokeObjectURL(url);
+  };
+  audio.addEventListener("ended", cleanup, { once: true });
+  audio.addEventListener("error", cleanup, { once: true });
+  try {
+    await audio.play();
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  return {
+    audio,
+    stop() {
+      audio.pause();
+      audio.currentTime = 0;
+      cleanup();
+    },
+  };
 }

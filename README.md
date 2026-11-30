@@ -5,6 +5,10 @@ An AWS-native operating system for women's self-help group (SHG) enterprises.
 
 SakhiSarthi coordinates the journey from a buyer's request to production and transparent member earnings. It supports configurable food, textile, handicraft and other product workflows; leader, member, buyer, treasurer and inspector roles; and a six-agent LangGraph workflow with human approval gates.
 
+## Premium workspace experience
+
+The leader workspace uses a structured SaaS navigation system for orders, member operations, work allocation, Rescue Lab, quality, earnings, stock, templates, suppliers, community, reports and guided Sakhi workflows. Rescue Lab runs the existing `/rescue/simulate` service against the group’s recorded order and member-capacity data; it does not create demo orders or reassign work. The floating Sakhi Assist supports typed and spoken questions in Hindi, Kannada and Indian English, with spoken replies controlled by the available language voice.
+
 ## What the application does
 
 - **Order intake:** turns buyer text, voice and files into a reviewable order draft; leaders confirm specifications and terms.
@@ -15,7 +19,7 @@ SakhiSarthi coordinates the journey from a buyer's request to production and tra
 - **Quality assurance:** tracks template-based inspections and photo evidence; AI can flag suspected issues, but an authorised human inspector accepts or rejects work.
 - **Earnings and settlement:** calculates member earnings from accepted quantities and agreed rates, maintains an append-only ledger, and prepares group-approved settlement proposals.
 - **Community:** worker profiles (private by default), work posts, hiring applications and member passbooks.
-- **Access and inclusion:** Kannada, Hindi and English UI foundations, voice workflows and offline task capture/synchronisation.
+- **Access and inclusion:** Kannada, Hindi and English UI foundations, multilingual voice input, spoken replies where a matching voice is available, and offline task capture/synchronisation.
 
 Production accounts start empty. Demo seeding and public sample-workspace access are disabled by default. No fake buyers, orders, members, tasks or earnings are inserted into a new account.
 
@@ -31,7 +35,7 @@ The supported low-cost deployment uses AWS for frontend hosting, compute, AI inf
 | **Amazon Bedrock – Amazon Nova Lite** | Order extraction, contextual agent reasoning and image-evidence review | Managed foundation-model inference. The configured model ID is `apac.amazon.nova-lite-v1:0`. It is invoked by the backend through the EC2 IAM role; no Groq/OpenAI key is used. The APAC inference profile may route across supported APAC Regions; do not describe it as India-only data residency. |
 | **Amazon S3** | Private order files, photos, audio, transcripts, release archives and database backups | Durable object storage with public-access blocks, server-side encryption and lifecycle expiry for temporary voice and deployment objects. The browser never receives S3 credentials. |
 | **Amazon Transcribe** | Speech-to-text for member voice updates | Converts supported regional-language recordings to text. Transcripts remain drafts until the member reviews/confirms the interpreted task update. |
-| **Amazon Polly** | Spoken member statements and instructions | Text-to-speech for supported Hindi and Indian-English voices. Kannada is presented as text in this implementation; it is not silently routed to a third-party speech provider. |
+| **Amazon Polly** | Spoken member statements and instructions | Text-to-speech for supported Hindi and Indian-English voices. Sakhi Assist can also use a Kannada voice installed on the visitor’s device/browser; availability depends on that device. |
 | **AWS Secrets Manager** | JWT signing secret and PostgreSQL password | CloudFormation generates secrets; the EC2 instance role retrieves them at bootstrap. Values are written to a root-owned, group-readable service environment file. |
 | **AWS IAM instance profile** | Runtime identity for EC2 | Gives the backend temporary AWS credentials for Bedrock, S3, Transcribe, Polly, Secrets Manager and Systems Manager. No permanent AWS access keys are stored in application code or Amplify. |
 | **AWS Systems Manager (SSM)** | Session Manager and Run Command | Browser-based server administration and release deployment without public SSH being required. The instance must be an Online managed node. |
@@ -241,3 +245,18 @@ Local development defaults to SQLite for convenience. **Production uses PostgreS
 ## Release status
 
 This repository describes the currently deployed hackathon/pilot architecture, but each AWS account must independently verify model access, IAM permissions, live Bedrock/voice calls, backup restoration and the complete browser signup/order workflow. A green infrastructure stack or `/health/ready` response alone is not proof that every external AWS integration has passed an end-to-end test.
+
+## Product suite navigation refresh (30 Nov 2026)
+
+The leader workspace now exposes the six core operating capabilities as first-class destinations:
+
+- **Order Intelligence** — buyer request text, voice notes and supported order-document intake into a reviewable draft.
+- **Costing & Pricing** — deterministic costing and margin/quote analysis against a recorded order.
+- **FairWork** — skill- and capacity-aware allocation proposals with fairness constraints.
+- **Production Coordinator** — production tracking and delivery-risk/recovery planning (the existing Rescue Lab flow).
+- **Quality Copilot** — inspector checklist/evidence review and defect classification support.
+- **Earnings & Settlement** — accepted-work reconciliation and settlement explanation.
+
+Order Intelligence and Costing & Pricing are now direct navigation entries into their dedicated workflow presets. The other four capabilities retain their existing operational pages and underlying business APIs. Navigation routes are deep-linkable. The workspace content canvas is edge-aligned to the sidebar with consistent interior padding, and mobile layouts use the slide-in navigation drawer and single-column workflow forms/cards.
+
+These workflows remain evidence-based and approval-gated: generated recommendations do not silently accept orders, assign work, approve quality, or move money.

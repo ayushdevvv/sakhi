@@ -1,7 +1,9 @@
 export const WORKSPACE_ROLES = Object.freeze(["leader", "member", "buyer", "federation"]);
 
 const VALID_SECTIONS = new Set([
-  "overview", "orders", "members", "allocation", "quality", "earnings",
+  "overview", "orders", "members", "allocation", "rescue", "inventory",
+  "templates", "suppliers", "quality", "earnings", "community", "reports", "intelligence",
+  "order-intelligence", "costing",
 ]);
 
 export function parseAppRoute(pathname = "/") {
@@ -15,7 +17,7 @@ export function parseAppRoute(pathname = "/") {
     return {
       kind: "workspace",
       role,
-      section: VALID_SECTIONS.has(requestedSection) ? requestedSection : "overview",
+      section: role === "leader" && VALID_SECTIONS.has(requestedSection) ? requestedSection : "overview",
     };
   }
 

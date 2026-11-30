@@ -59,7 +59,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
     <header className="landing-nav">
       <a className="landing-brand" href="#home" aria-label="SakhiSarthi home">
         <span className="landing-brand-mark"><span>SS</span></span>
-        <span className="landing-brand-copy"><strong>SakhiSarthi</strong><small>WORK · TRUST · GROWTH</small></span>
+        <span className="landing-brand-copy"><strong>SakhiSarthi</strong><small className="landing-brand-hindi">सखी सारथी</small><small className="landing-brand-caption">WORK · TRUST · GROWTH</small></span>
       </a>
       <nav className="landing-nav-links" aria-label="Main navigation">
         <a href="#how-it-works">{hi ? "यह कैसे काम करता है" : kn ? "ಇದು ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ" : "How it works"}</a>
@@ -119,6 +119,6 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
       </section>
     </main>
 
-    <footer className="landing-footer"><a className="landing-brand landing-brand-footer" href="#home"><span className="landing-brand-mark"><span>SS</span></span><span className="landing-brand-copy"><strong>SakhiSarthi</strong><small>WORK · TRUST · GROWTH</small></span></a><span>{copy.footer}</span><span>{copy.tagline}</span></footer>
+    <footer className="landing-footer"><a className="landing-brand landing-brand-footer" href="#home"><span className="landing-brand-mark"><span>SS</span></span><span className="landing-brand-copy"><strong>SakhiSarthi</strong><small className="landing-brand-hindi">सखी सारथी</small><small className="landing-brand-caption">WORK · TRUST · GROWTH</small></span></a><span>{copy.footer}</span><span>{copy.tagline}</span></footer>
   </div>;
 }

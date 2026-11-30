@@ -4,12 +4,16 @@ import {
   FileCheck2, Filter, HeartHandshake, IndianRupee, Languages, Leaf, LayoutDashboard, Mic, Package,
   Plus, RefreshCw, Search, ShieldCheck, Sparkles, Target, TrendingUp, Users, WifiOff,
   Wallet, X, AlertTriangle, CalendarDays, Boxes, CircleHelp, Volume2, ClipboardCheck,
-  WandSparkles, Siren, ChartNoAxesCombined, ShoppingBag, Activity, FileText, UsersRound, BriefcaseBusiness
+  WandSparkles, Siren, ChartNoAxesCombined, ShoppingBag, Activity, FileText, UsersRound, BriefcaseBusiness, Play, ClipboardList,
+  MicOff, Send, MessageCircle, Pause, LoaderCircle
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
 import LandingPage from "./components/LandingPage.jsx";
 import CreateAccountModal from "./components/CreateAccountModal.jsx";
+import AgentStudioPage from "./components/AgentStudioPage.jsx";
+import CommunityPage from "./components/CommunityPage.jsx";
+import SuppliersPage from "./components/SuppliersPage.jsx";
 import { BuyerPortal, FederationPortal } from "./components/RolePortals.jsx";
 import { api, clearToken, getToken, money, rupees, setToken } from "./lib/api.js";
 import { beginAudioCapture, transcribeWithAws, playAwsSpeech } from "./lib/awsVoice.js";
@@ -316,14 +320,23 @@ export default function App() {
     content = <div className="app-shell">
       <Sidebar active={active} onNavigate={navigateSection} user={user} onSwitchWorkspace={switchWorkspace} mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)}/>
       <main className="main-shell">
-        <Topbar user={user} language={language} setLanguage={changeLanguage} online={online} onSignOut={switchWorkspace} onMenuToggle={() => setMobileNavOpen(true)}/>
+        <Topbar user={user} language={language} setLanguage={changeLanguage} online={online} onSignOut={switchWorkspace} onMenuToggle={() => setMobileNavOpen(true)} active={active}/>
         <div className="page-content">
           {active === "overview" && <Dashboard onNavigate={navigateSection} notify={notify} user={user} language={language}/>}
           {active === "orders" && <OrdersPage notify={notify}/>}
           {active === "members" && <MembersPage notify={notify}/>}
           {active === "allocation" && <AllocationPage notify={notify}/>}
+          {active === "rescue" && <RescuePage notify={notify} onNavigate={navigateSection}/>}
+          {active === "inventory" && <InventoryPage notify={notify}/>}
+          {active === "templates" && <TemplatesPage notify={notify}/>}
+          {active === "suppliers" && <SuppliersPage notify={notify}/>}
           {active === "quality" && <QualityPage notify={notify}/>}
           {active === "earnings" && <EarningsPage notify={notify} user={user}/>}
+          {active === "community" && <CommunityPage user={user} notify={notify} onBack={() => navigateSection("overview")}/>}
+          {active === "reports" && <ReportsPage notify={notify}/>}
+          {active === "intelligence" && <AgentStudioPage notify={notify}/>}
+          {active === "order-intelligence" && <AgentStudioPage notify={notify} initialWorkflow="order_intake"/>}
+          {active === "costing" && <AgentStudioPage notify={notify} initialWorkflow="costing"/>}
         </div>
         <footer className="app-footer"><span>© 2026 SakhiSarthi</span><span>Collective work. Fair earnings.</span></footer>
       </main>
@@ -342,48 +355,194 @@ function SakhiGuide({ user, language, online, notify }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState(language === "hi" ? "hi-IN" : language === "kn" ? "kn-IN" : "en-IN");
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceTranscribing, setVoiceTranscribing] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [speakingIndex, setSpeakingIndex] = useState(null);
+  const audioCaptureRef = useRef(null);
+  const speechAudioRef = useRef(null);
+  const speechRequestRef = useRef(0);
   const [messages, setMessages] = useState(() => [{ role: "assistant", text: offlineGuideReply("help", language), mode: "offline" }]);
+
   useEffect(() => {
     setMessages(rows => rows.length === 1 && rows[0].role === "assistant"
       ? [{ role: "assistant", text: offlineGuideReply("help", language), mode: "offline" }]
       : rows);
+    setVoiceLanguage(language === "hi" ? "hi-IN" : language === "kn" ? "kn-IN" : "en-IN");
   }, [language]);
-  const send = async event => {
-    event?.preventDefault?.();
-    const question = draft.trim();
+
+  useEffect(() => () => {
+    try { audioCaptureRef.current?.stop(); } catch { /* capture already stopped */ }
+    speechRequestRef.current += 1;
+    speechAudioRef.current?.stop?.();
+    if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
+  }, []);
+
+  const speakText = async (text, index = null, languageCode = voiceLanguage) => {
+    if (typeof window === "undefined") return;
+    if (speakingIndex === index) {
+      speechRequestRef.current += 1;
+      speechAudioRef.current?.stop?.();
+      speechAudioRef.current = null;
+      window.speechSynthesis?.cancel();
+      setSpeakingIndex(null);
+      return;
+    }
+    const requestId = ++speechRequestRef.current;
+    speechAudioRef.current?.stop?.();
+    speechAudioRef.current = null;
+    window.speechSynthesis?.cancel();
+    setSpeakingIndex(index ?? "auto");
+
+    // Use hosted Hindi / Indian-English audio when available. Kannada uses a
+    // matching voice installed on the current browser/device.
+    if (online && languageCode !== "kn-IN") {
+      try {
+        const playback = await playAwsSpeech(text, languageCode);
+        if (requestId !== speechRequestRef.current) { playback.stop(); return; }
+        speechAudioRef.current = playback;
+        playback.audio.addEventListener("ended", () => {
+          if (speechAudioRef.current === playback) speechAudioRef.current = null;
+          setSpeakingIndex(null);
+        }, { once: true });
+        playback.audio.addEventListener("error", () => {
+          if (speechAudioRef.current === playback) speechAudioRef.current = null;
+          setSpeakingIndex(null);
+        }, { once: true });
+        return;
+      } catch { /* use a device voice if the hosted speech service is unavailable */ }
+    }
+
+    const synthesis = window.speechSynthesis;
+    if (!synthesis || typeof SpeechSynthesisUtterance === "undefined") {
+      setSpeakingIndex(null);
+      notify("Spoken replies are not available in this browser. The written reply is still here.", "warning");
+      return;
+    }
+    const voices = synthesis.getVoices?.() || [];
+    const languagePrefix = languageCode.split("-")[0].toLowerCase();
+    const exactVoice = voices.find(voice => voice.lang?.toLowerCase() === languageCode.toLowerCase());
+    const matchingVoice = exactVoice || voices.find(voice => voice.lang?.toLowerCase().startsWith(`${languagePrefix}-`));
+    if (!matchingVoice) {
+      setSpeakingIndex(null);
+      const languageName = languageCode === "kn-IN" ? "Kannada" : languageCode === "hi-IN" ? "Hindi" : "English";
+      notify(`No ${languageName} speech voice is available on this device right now. The written reply is still here.`, "warning");
+      return;
+    }
+    if (requestId !== speechRequestRef.current) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = languageCode;
+    if (matchingVoice) utterance.voice = matchingVoice;
+    utterance.rate = 0.96;
+    utterance.onend = () => setSpeakingIndex(null);
+    utterance.onerror = () => {
+      setSpeakingIndex(null);
+      notify("The device could not play this spoken reply. The written response is available.", "warning");
+    };
+    synthesis.speak(utterance);
+  };
+
+  const submitQuestion = async (rawQuestion, speakOnReply = false) => {
+    const question = String(rawQuestion || "").trim();
     if (!question || sending) return;
     setMessages(rows => [...rows, { role: "user", text: question }]);
     setDraft("");
     setSending(true);
     let answer = "";
     let answerMode = "offline";
+    const responseLanguage = speakOnReply ? voiceLanguage.slice(0, 2) : language;
     try {
       if (!online) throw new Error("offline");
       const result = await api("/assistant/chat", {
         method: "POST",
-        body: JSON.stringify({ message: question, language }),
+        body: JSON.stringify({ message: question, language: responseLanguage }),
         timeoutMs: 18000,
       });
-      answer = result.reply || offlineGuideReply(question, language);
+      answer = result.reply || offlineGuideReply(question, responseLanguage);
       answerMode = result.reply ? "online" : "offline";
     } catch {
-      answer = offlineGuideReply(question, language);
+      answer = offlineGuideReply(question, responseLanguage);
       answerMode = "offline";
     } finally {
       setMessages(rows => [...rows, { role: "assistant", text: answer, mode: answerMode }]);
       setSending(false);
+      if (speakOnReply || autoSpeak) {
+        const spokenLanguage = speakOnReply ? voiceLanguage : language === "hi" ? "hi-IN" : language === "kn" ? "kn-IN" : "en-IN";
+        void speakText(answer, "auto", spokenLanguage);
+      }
     }
   };
-  const title = language === "hi" ? "सखी सहायता" : language === "kn" ? "ಸಖಿ ಸಹಾಯ" : "Sakhi help";
+
+  const send = async event => {
+    event?.preventDefault?.();
+    await submitQuestion(draft, false);
+  };
+
+  const toggleVoiceInput = async () => {
+    if (voiceListening && audioCaptureRef.current) {
+      const capture = audioCaptureRef.current;
+      audioCaptureRef.current = null;
+      setVoiceListening(false);
+      setVoiceTranscribing(true);
+      capture.stop();
+      try {
+        const blob = await capture.blobPromise;
+        const transcript = await transcribeWithAws(blob, voiceLanguage);
+        if (!transcript?.trim()) throw new Error("No clear speech was recognised. Please try again or type your question.");
+        await submitQuestion(transcript, true);
+      } catch (error) {
+        notify(error.message || "Voice input could not be processed. Please try again.", "error");
+      } finally {
+        setVoiceTranscribing(false);
+      }
+      return;
+    }
+    if (!online) {
+      notify("Connect to the internet to use voice questions. Written offline help remains available.", "warning");
+      return;
+    }
+    try {
+      const capture = await beginAudioCapture();
+      audioCaptureRef.current = capture;
+      setVoiceListening(true);
+    } catch (error) {
+      notify(error.message || "Microphone access is unavailable.", "error");
+    }
+  };
+
+  const title = language === "hi" ? "सखी सहायता" : language === "kn" ? "ಸಖಿ ಸಹಾಯ" : "Sakhi Assist";
+  const voiceLabel = voiceLanguage === "hi-IN" ? "हिन्दी" : voiceLanguage === "kn-IN" ? "ಕನ್ನಡ" : "English";
   return <>
     <button className="guide-launcher" type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} aria-label={title}>
-      <HeartHandshake size={19}/><span>{title}</span><i className={online ? "guide-status-online" : "guide-status-offline"}/>
+      <span className="guide-launcher-icon"><MessageCircle size={18}/></span><span>{title}</span><i className={online ? "guide-status-online" : "guide-status-offline"}/>
     </button>
     {open && <section className="guide-panel" aria-label={title}>
-      <header className="guide-head"><span className="guide-avatar"><HeartHandshake size={18}/></span><div><strong>{title}</strong><small>{online ? (language === "hi" ? "ऑनलाइन सहायता उपलब्ध" : language === "kn" ? "ಆನ್‌ಲೈನ್ ಸಹಾಯ ಲಭ್ಯ" : "Online help available") : (language === "hi" ? "ऑफ़लाइन सहायता" : language === "kn" ? "ಆಫ್‌ಲೈನ್ ಸಹಾಯ" : "Offline help")}</small></div><button type="button" className="icon-button" onClick={() => setOpen(false)} aria-label="Close help"><X size={17}/></button></header>
-      <div className="guide-messages" aria-live="polite">{messages.map((message, index) => <div className={`guide-message guide-${message.role}`} key={`${index}-${message.role}`}><span>{message.text}</span>{message.role === "assistant" && <small className="guide-reply-mode">{message.mode === "online" ? (language === "hi" ? "ऑनलाइन सहायता" : language === "kn" ? "ಆನ್‌ಲೈನ್ ಸಹಾಯ" : "Online help") : (language === "hi" ? "ऑफ़लाइन सहायता" : language === "kn" ? "ಆಫ್‌ಲೈನ್ ಸಹಾಯ" : "Offline guide")}</small>}</div>)}{sending && <div className="guide-message guide-assistant"><span className="spinner-ring"/> {language === "hi" ? "जवाब तैयार हो रहा है…" : language === "kn" ? "ಉತ್ತರ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…" : "Preparing a reply…"}</div>}</div>
-      <form className="guide-compose" onSubmit={send}><input value={draft} onChange={event => setDraft(event.target.value)} placeholder={language === "hi" ? "अपना सवाल लिखें…" : language === "kn" ? "ನಿಮ್ಮ ಪ್ರಶ್ನೆ ಬರೆಯಿರಿ…" : "Type your question…"} aria-label="Ask a question"/><button type="submit" disabled={!draft.trim() || sending} aria-label="Send question"><ArrowRight size={17}/></button></form>
-      <p className="guide-footnote">{online ? (language === "hi" ? "ऑनलाइन सहायता उपलब्ध है।" : language === "kn" ? "ಆನ್‌ಲೈನ್ ಸಹಾಯ ಲಭ್ಯವಿದೆ." : "Online help is available.") : (language === "hi" ? "ऑफ़लाइन सहायता इस फ़ोन पर उपलब्ध है। नए रिकॉर्ड के लिए इंटरनेट चाहिए।" : language === "kn" ? "ಆಫ್‌ಲೈನ್ ಸಹಾಯ ಈ ಸಾಧನದಲ್ಲಿದೆ. ಹೊಸ ದಾಖಲೆಗಳಿಗೆ ಇಂಟರ್ನೆಟ್ ಅಗತ್ಯ." : "Offline help works on this device. Live records need a connection.")}</p>
+      <header className="guide-head">
+        <span className="guide-avatar"><HeartHandshake size={18}/></span>
+        <div className="guide-head-copy"><strong>{title}</strong><small>{online ? (language === "hi" ? "ऑनलाइन सहायता उपलब्ध" : language === "kn" ? "ಆನ್‌ಲೈನ್ ಸಹಾಯ ಲಭ್ಯ" : "Here to help, in your language") : (language === "hi" ? "ऑफ़लाइन सहायता" : language === "kn" ? "ಆಫ್‌ಲೈನ್ ಸಹಾಯ" : "Offline help available")}</small></div>
+        <select className="guide-language-select" value={voiceLanguage} onChange={event => setVoiceLanguage(event.target.value)} aria-label="Voice language">
+          <option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="kn-IN">ಕನ್ನಡ</option>
+        </select>
+        <button type="button" className="icon-button" onClick={() => setOpen(false)} aria-label="Close help"><X size={17}/></button>
+      </header>
+      <div className="guide-voice-toolbar"><span><span className={online ? "voice-status-dot" : "voice-status-dot offline"}/>{online ? "Voice ready" : "Text help available offline"} · {voiceLabel}</span><button type="button" className={`guide-auto-speak ${autoSpeak ? "is-on" : ""}`} onClick={() => setAutoSpeak(value => !value)}><Volume2 size={14}/>{autoSpeak ? "Spoken replies on" : "Spoken replies off"}</button></div>
+      <div className="guide-messages" aria-live="polite">
+        {messages.map((message, index) => <div className={`guide-message guide-${message.role}`} key={`${index}-${message.role}`}>
+          <span>{message.text}</span>
+          {message.role === "assistant" && <div className="guide-message-meta"><small className="guide-reply-mode">{message.mode === "online" ? (language === "hi" ? "ऑनलाइन सहायता" : language === "kn" ? "ಆನ್‌ಲೈನ್ ಸಹಾಯ" : "Sakhi Assist") : (language === "hi" ? "ऑफ़लाइन मार्गदर्शन" : language === "kn" ? "ಆಫ್‌ಲೈನ್ ಮಾರ್ಗದರ್ಶನ" : "Helpful guide")}</small><button type="button" className={`guide-speak-button ${speakingIndex === index ? "is-speaking" : ""}`} onClick={() => void speakText(message.text, index)} aria-label={speakingIndex === index ? "Stop speaking" : "Speak reply"} title={speakingIndex === index ? "Stop speaking" : "Speak reply"}>{speakingIndex === index ? <Pause size={13}/> : <Volume2 size={13}/>}</button></div>}
+        </div>)}
+        {sending && <div className="guide-message guide-assistant guide-thinking"><span className="spinner-ring"/> {language === "hi" ? "जवाब तैयार हो रहा है…" : language === "kn" ? "ಉತ್ತರ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…" : "Preparing a reply…"}</div>}
+        {voiceListening && <div className="guide-listening-state"><span className="guide-listening-wave"><i/><i/><i/><i/><i/></span><strong>Listening in {voiceLabel}</strong><span>Tap the microphone again when you finish.</span></div>}
+      </div>
+      <form className="guide-compose" onSubmit={send}>
+        <button type="button" className={`guide-voice-button ${voiceListening ? "is-listening" : ""}`} onClick={toggleVoiceInput} disabled={voiceTranscribing || sending || !online} aria-label={voiceListening ? "Stop voice question" : "Ask by voice"} title={voiceListening ? "Stop and send" : "Ask by voice"}>
+          {voiceTranscribing ? <span className="button-spinner"/> : voiceListening ? <MicOff size={17}/> : <Mic size={17}/>}
+        </button>
+        <input value={draft} onChange={event => setDraft(event.target.value)} placeholder={language === "hi" ? "अपना सवाल लिखें…" : language === "kn" ? "ನಿಮ್ಮ ಪ್ರಶ್ನೆ ಬರೆಯಿರಿ…" : "Ask Sakhi anything about your work…"} aria-label="Ask a question"/>
+        <button type="submit" disabled={!draft.trim() || sending} aria-label="Send question">{sending ? <span className="button-spinner"/> : <Send size={16}/>}</button>
+      </form>
+      <p className="guide-footnote">{language === "hi" ? "हिन्दी, ಕನ್ನಡ और English में आवाज़ से सवाल पूछें।" : language === "kn" ? "ಕನ್ನಡ, हिन्दी ಮತ್ತು English ನಲ್ಲಿ ಧ್ವನಿಯಿಂದ ಕೇಳಿ." : "Ask by voice in Hindi, Kannada or English. Spoken replies use the available language voice on this device."}</p>
     </section>}
   </>;
 }
@@ -466,7 +625,7 @@ function Dashboard({ onNavigate, notify, user, language = "en" }) {
       <section className="panel production-panel"><div className="panel-head"><div><h2>Production overview</h2><p>Accepted progress on recorded orders</p></div><button className="text-link" onClick={()=>onNavigate("orders")}>View orders <ArrowRight size={14}/></button></div>
         {loading ? <div className="skeleton large"/> : orders.length === 0 ? <Empty icon={ShoppingBag} title="No orders yet" text="When your group records its first buyer order, production progress will appear here."/> : <div className="production-content"><div className="donut-wrap"><div className="donut" style={{"--pct": `${m.completion_pct || 0}%`}}><div><strong>{Math.round(m.completion_pct || 0)}%</strong><small>accepted</small></div></div></div><div className="production-bars">{orders.slice(0,3).map(order=><div className="progress-row" key={order.id}><div className="progress-meta"><strong>{order.product}</strong><span>{order.quantity} units</span></div><div className="progress-track"><span style={{width:`${Math.min(100, order.completion_pct || 0)}%`}} className="bar-color"/></div><small>{order.status.replaceAll("_"," ")}</small></div>)}</div></div>}
       </section>
-      <section className="rescue-callout"><div className="rescue-orbit orbit-one"/><div className="rescue-orbit orbit-two"/><div className="rescue-tag"><Activity size={13}/> ORDER ATTENTION</div><div className="rescue-icon"><Package size={21}/></div><Badge tone={loading ? "gray" : atRisk ? "warning" : orders.length ? "green" : "gray"}>{loading ? "Checking deadlines" : atRisk ? `${atRisk} order${atRisk === 1 ? "" : "s"} at risk` : orders.length ? "No deadline risks recorded" : "No active orders yet"}</Badge><h2>{atRisk ? <>Protect the promise.<br/>Recover the order.</> : orders.length ? <>Keep every order<br/>on track.</> : <>Start with your<br/>first real order.</>}</h2><p>{atRisk ? "Review the order and share work before its delivery date." : orders.length ? "Check deadlines and member availability to keep production moving." : "Your workspace is ready. Add a buyer order to begin planning, work sharing and quality checks."}</p><Button variant="dark" icon={ArrowRight} onClick={()=>onNavigate(orders.length ? "allocation" : "orders")}>{orders.length ? "Review work allocation" : "Create first order"}</Button></section>
+      <section className="rescue-callout"><div className="rescue-orbit orbit-one"/><div className="rescue-orbit orbit-two"/><div className="rescue-tag"><Activity size={13}/> ORDER ATTENTION</div><div className="rescue-icon"><Package size={21}/></div><Badge tone={loading ? "gray" : atRisk ? "warning" : orders.length ? "green" : "gray"}>{loading ? "Checking deadlines" : atRisk ? `${atRisk} order${atRisk === 1 ? "" : "s"} at risk` : orders.length ? "No deadline risks recorded" : "No active orders yet"}</Badge><h2>{atRisk ? <>Protect the promise.<br/>Recover the order.</> : orders.length ? <>Keep every order<br/>on track.</> : <>Start with your<br/>first real order.</>}</h2><p>{atRisk ? "Review the order and share work before its delivery date." : orders.length ? "Check deadlines and member availability to keep production moving." : "Your workspace is ready. Add a buyer order to begin planning, work sharing and quality checks."}</p><Button variant="dark" icon={orders.length ? Activity : ArrowRight} onClick={()=>onNavigate(orders.length ? "rescue" : "orders")}>{orders.length ? "Open Rescue Lab" : "Create first order"}</Button></section>
       <section className="panel orders-panel"><div className="panel-head"><div><h2>Recent orders</h2><p>Buyer commitments recorded by your group</p></div><button className="text-link" onClick={()=>onNavigate("orders")}>All orders <ArrowRight size={14}/></button></div>
         <div className="table-wrap"><table><thead><tr><th>ORDER</th><th>BUYER</th><th>QUANTITY</th><th>DEADLINE</th><th>STATUS</th></tr></thead><tbody>{loading ? <tr><td colSpan="5">Loading recorded orders…</td></tr> : orders.length === 0 ? <tr><td colSpan="5" className="dashboard-table-empty">No orders recorded yet.</td></tr> : orders.slice(0,5).map(o=><tr key={o.id}><td><strong>{o.code}</strong><small>{o.product}</small></td><td>{o.buyer || "—"}</td><td>{o.quantity}</td><td>{formatDate(o.deadline)}</td><td><Badge tone={o.status === "in_production" ? "blue" : "green"}>{o.status.replaceAll("_"," ")}</Badge></td></tr>)}</tbody></table></div>
       </section>
@@ -641,15 +800,101 @@ function AllocationPage({ notify }) {
   </>;
 }
 
-function RescuePage({ notify }) {
-  const [orders,setOrders]=useState([]);const [selected,setSelected]=useState("");const [days,setDays]=useState(0);const [result,setResult]=useState(null);const [loading,setLoading]=useState(false);
-  useEffect(()=>{api("/orders").then(rows=>{setOrders(rows);const active=rows.find(o=>o.status==="in_production")||rows[0];if(active)setSelected(active.id);}).catch(e=>notify(e.message,"error"));},[]);
-  const run=async()=>{setLoading(true);try{setResult(await api(`/rescue/simulate?order_id=${selected}&days_remaining=${days}`,{method:"POST"}));}catch(e){notify(e.message,"error");}finally{setLoading(false);}};
-  return <><PageHeading eyebrow="PRODUCTION RECOVERY" title="AI rescue center" description="Detect delays, protect deadlines and recover production without silently moving anyone's work." action={<Button icon={Sparkles} onClick={run} disabled={!selected||!days||loading}>{loading?"Simulating…":"Simulate disruption"}</Button>}/>
-    <div className="rescue-hero"><div className="rescue-hero-copy"><Badge tone="warning">SCENARIO SIMULATION</Badge><h2>When a member falls behind,<br/>the order should not fail.</h2><p>Model remaining production, capacity and potential bottlenecks. SakhiSarthi recommends recovery steps, while members and leaders retain control.</p></div><div className="rescue-hero-art"><div className="radar-circle"><div/><div/><div/><Siren size={28}/></div></div></div>
-    <div className="panel rescue-controls"><label>Order<select value={selected} onChange={e=>{setSelected(e.target.value);setResult(null);}}>{orders.map(o=><option value={o.id} key={o.id}>{o.order_code} · {o.product_name}</option>)}</select></label><label>Days remaining<select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={0}>Choose remaining days</option><option value={1}>1 day</option><option value={2}>2 days</option><option value={3}>3 days</option><option value={5}>5 days</option><option value={7}>7 days</option></select></label><Button icon={Sparkles} onClick={run} disabled={!selected||!days||loading}>Run recovery simulation</Button></div>
-    {result && <div className="rescue-result"><div className={`risk-banner risk-${result.risk_level}`}><div><small>DELIVERY RISK</small><h2>{result.risk_level.toUpperCase()}</h2><p>{result.note}</p></div><div className="risk-metric"><strong>{result.capacity_gap}</strong><small>unit capacity gap</small></div></div><div className="stat-grid stat-grid-three"><Stat label="Remaining production" value={result.remaining_quantity} note="Units not yet completed" icon={Package} tone="purple"/><Stat label="Available capacity" value={result.available_capacity} note={`${result.days_remaining} days × group capacity`} icon={Users} tone="teal"/><Stat label="Recovery options" value={result.suggestions.length} note="Tasks requiring review" icon={RefreshCw} tone="green"/></div><section className="panel"><div className="panel-head"><div><h2>Recommended recovery actions</h2><p>These are proposals, not automatic reassignment.</p></div><Badge tone="warning">Approval required</Badge></div>{result.suggestions.map((s,i)=><div className="recovery-row" key={i}><div className="recovery-index">0{i+1}</div><div><strong>{s.operation}</strong><p>{s.recommendation}</p></div><Badge tone="blue">{s.remaining_quantity} remaining</Badge></div>)}</section></div>}
-  </>;
+function RescuePage({ notify, onNavigate }) {
+  const [orders, setOrders] = useState([]);
+  const [selected, setSelected] = useState("");
+  const [days, setDays] = useState(0);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [running, setRunning] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    api("/orders")
+      .then(rows => {
+        if (!current) return;
+        setOrders(rows);
+        const activeOrder = rows.find(order => order.status === "in_production") || rows[0];
+        if (activeOrder) setSelected(activeOrder.id);
+      })
+      .catch(error => { if (current) notify(error.message, "error"); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [notify]);
+
+  const run = async () => {
+    if (!selected || !days || running) return;
+    setRunning(true);
+    setResult(null);
+    try {
+      const simulation = await api(`/rescue/simulate?order_id=${encodeURIComponent(selected)}&days_remaining=${days}`, { method: "POST" });
+      setResult(simulation);
+      notify("Recovery simulation is ready. Review the plan before making any changes.", "success");
+    } catch (error) {
+      notify(error.message || "The recovery simulation could not be completed.", "error");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const selectedOrder = orders.find(order => order.id === selected);
+  const remaining = Math.max(0, Number(result?.remaining_quantity) || 0);
+  const capacity = Math.max(0, Number(result?.available_capacity) || 0);
+  const capacityCoverage = remaining === 0 ? 100 : Math.min(100, Math.round((capacity / remaining) * 100));
+  const riskLabel = result?.risk_level === "high" ? "High risk" : result?.risk_level === "medium" ? "Needs attention" : "On track";
+
+  return <div className="rescue-lab-page">
+    <PageHeading
+      eyebrow="PRODUCTION RECOVERY"
+      title="Rescue Lab"
+      description="Test a delivery disruption against real order progress and member capacity. Review recovery options without silently reassigning anyone’s work."
+      action={<Button icon={Sparkles} onClick={run} disabled={!selected || !days || running || loading}>{running ? <><span className="button-spinner"/> Running simulation…</> : "Run simulation"}</Button>}
+    />
+
+    <section className="rescue-hero rescue-lab-hero">
+      <div className="rescue-hero-copy">
+        <Badge tone="warning">SCENARIO SIMULATION</Badge>
+        <h2>One delay should not<br/><em>derail the whole order.</em></h2>
+        <p>Explore the impact of a production delay, see whether the group has enough capacity, and identify the tasks that need a human-reviewed recovery plan.</p>
+        <div className="rescue-hero-points"><span><ShieldCheck size={15}/> No automatic reassignment</span><span><Users size={15}/> Member consent stays in control</span></div>
+      </div>
+      <div className="rescue-hero-art" aria-hidden="true"><div className="radar-circle"><div/><div/><div/><Siren size={28}/></div><span className="rescue-orbit-label">LIVE SCENARIO</span></div>
+    </section>
+
+    <section className="panel rescue-scenario-card">
+      <div className="rescue-scenario-heading"><div><div className="eyebrow">BUILD A SCENARIO</div><h2>What happens if production falls behind?</h2><p>Choose an existing order and the number of days left before delivery.</p></div><div className="rescue-scenario-icon"><Activity size={21}/></div></div>
+      {loading ? <div className="rescue-loading-grid"><div className="skeleton"/><div className="skeleton"/><div className="skeleton"/></div> : orders.length ? <div className="rescue-controls rescue-controls-premium">
+        <label>Order to protect<select value={selected} onChange={event => { setSelected(event.target.value); setResult(null); }}><option value="">Choose an order</option>{orders.map(order => <option value={order.id} key={order.id}>{order.order_code} · {order.product_name} · {order.status.replaceAll("_", " ")}</option>)}</select></label>
+        <label>Days remaining<select value={days} onChange={event => { setDays(Number(event.target.value)); setResult(null); }}><option value={0}>Choose a time window</option><option value={1}>1 day</option><option value={2}>2 days</option><option value={3}>3 days</option><option value={5}>5 days</option><option value={7}>7 days</option><option value={10}>10 days</option><option value={14}>14 days</option></select></label>
+        <Button icon={running ? LoaderCircle : Play} onClick={run} disabled={!selected || !days || running}>{running ? <><span className="button-spinner"/> Simulating</> : "Simulate disruption"}</Button>
+      </div> : <div className="rescue-no-orders"><Empty icon={ShoppingBag} title="No recorded orders to simulate" text="Rescue Lab uses your group’s real order and production records. Create an order first; sample data is never inserted into your workspace."/><Button icon={Plus} onClick={() => onNavigate?.("orders")}>Create an order</Button></div>}
+      {selectedOrder && <div className="rescue-selected-order"><span className="rescue-selected-dot"/><span><strong>{selectedOrder.order_code}</strong> · {selectedOrder.product_name}</span><small>{selectedOrder.quantity} {selectedOrder.unit} · {selectedOrder.status.replaceAll("_", " ")}</small></div>}
+    </section>
+
+    {running && <section className="rescue-running-state" role="status"><span className="rescue-running-orbit"><span/></span><div><strong>Testing the recovery scenario</strong><p>Checking unfinished work, available member capacity and delivery risk…</p></div><span className="button-spinner"/></section>}
+
+    {result && <div className="rescue-result rescue-result-premium">
+      <div className={`risk-banner risk-${result.risk_level} rescue-risk-banner`}>
+        <div className="rescue-risk-copy"><span className="rescue-risk-kicker"><Activity size={14}/> DELIVERY OUTLOOK</span><h2>{riskLabel}</h2><p>{result.note || "This estimate is based on the selected order and recorded member capacity."}</p></div>
+        <div className="risk-metric"><strong>{result.capacity_gap}</strong><small>unit capacity gap</small></div>
+      </div>
+      <div className="stat-grid stat-grid-three rescue-result-stats">
+        <Stat label="Remaining production" value={remaining.toLocaleString("en-IN")} note="Units not yet completed" icon={Package} tone="purple"/>
+        <Stat label="Available capacity" value={capacity.toLocaleString("en-IN")} note={`${result.days_remaining} day${result.days_remaining === 1 ? "" : "s"} × available group capacity`} icon={Users} tone="teal"/>
+        <Stat label="Recovery options" value={result.suggestions?.length || 0} note="Tasks that may need a review" icon={RefreshCw} tone="green"/>
+      </div>
+      <section className="panel rescue-capacity-panel">
+        <div className="panel-head"><div><h2>Capacity coverage</h2><p>How much of the remaining production fits into the selected window?</p></div><Badge tone={capacityCoverage >= 100 ? "green" : "warning"}>{capacityCoverage}% covered</Badge></div>
+        <div className="rescue-capacity-body"><div className="rescue-capacity-track"><span style={{ width: `${capacityCoverage}%` }}/></div><div className="rescue-capacity-legend"><span><i className="capacity-dot available"/> Available capacity <strong>{capacity.toLocaleString("en-IN")}</strong></span><span><i className="capacity-dot needed"/> Remaining work <strong>{remaining.toLocaleString("en-IN")}</strong></span></div></div>
+      </section>
+      <section className="panel rescue-recommendations-panel">
+        <div className="panel-head"><div><h2>Recovery actions to review</h2><p>Suggested next steps from the unfinished production tasks.</p></div><Badge tone="warning">Leader + member approval</Badge></div>
+        {result.suggestions?.length ? <div className="rescue-recommendations-list">{result.suggestions.map((suggestion, index) => <article className="recovery-row rescue-recommendation-row" key={suggestion.task_id || index}><div className="recovery-index">{String(index + 1).padStart(2, "0")}</div><div className="rescue-recommendation-copy"><strong>{suggestion.operation?.replaceAll("_", " ") || "Production task"}</strong><p>{suggestion.recommendation}</p></div><Badge tone="blue">{suggestion.remaining_quantity} remaining</Badge></article>)}</div> : <Empty icon={CheckCircle2} title="No unfinished production tasks" text="The selected order has no remaining task quantities in the current record."/>}
+        <div className="rescue-result-footer"><span><ShieldCheck size={16}/> {result.disclaimer || "Simulation only. No tasks are reassigned until the member and authorised leader approve."}</span><Button variant="secondary" icon={ClipboardList} onClick={() => onNavigate?.("allocation")}>Review work allocation</Button></div>
+      </section>
+    </div>}
+  </div>;
 }
 
 function QualityPage({ notify }) {
@@ -855,7 +1100,7 @@ function ReportsPage({ notify }) {
 function SettingsPage({ notify }) {
   const [status,setStatus]=useState(null);
   useEffect(()=>{api("/public-data/status").then(setStatus).catch(e=>notify(e.message,"error"));},[]);
-  return <><PageHeading eyebrow="AWS WORKSPACE CONFIGURATION" title="Settings & data" description="SakhiSarthi runs its application services on AWS. Credentials are supplied through the EC2 instance role, never from the browser."/><div className="settings-grid"><section className="panel"><div className="panel-head"><div><h2>AWS services</h2><p>Production providers used by the application runtime</p></div><ShieldCheck size={19} className="muted-icon"/></div><div className="integration-row"><div className="integration-icon integration-blue">AI</div><div><strong>Amazon Bedrock · Nova Lite</strong><p>Order extraction, contextual risk analysis, quality evidence review and agent recommendations. Financial calculations and consequential actions remain deterministic or human-approved.</p><small>Authenticated through the EC2 instance profile. No Groq or external LLM key.</small></div><Badge tone="green">AWS-native</Badge></div><div className="integration-row"><div className="integration-icon">ST</div><div><strong>Amazon Transcribe + Amazon Polly</strong><p>Hindi, Kannada and Indian-English speech input. Polly voice output is available for Hindi and Indian English; Kannada remains accessible as text.</p><small>Audio is stored privately in S3 and temporary voice objects expire automatically.</small></div><Badge tone="green">AWS-native</Badge></div><div className="integration-row"><div className="integration-icon integration-gold">S3</div><div><strong>Amazon S3 + Amazon SES</strong><p>Private work evidence, audio and backup files use S3. Invitation emails use SES after a verified sender identity and sending access are configured.</p><small>All bucket objects are private; browser clients never receive AWS credentials.</small></div><Badge tone="green">AWS-native</Badge></div><div className="integration-row"><div className="integration-icon integration-blue">PG</div><div><strong>PostgreSQL on EC2 + LangGraph checkpoints</strong><p>Relational application records and durable agent workflow state run on the encrypted EC2 EBS volume.</p><small>Daily database backups are sent to private S3 by the deployment schedule.</small></div><Badge tone="blue">Single instance</Badge></div></section><section className="panel"><div className="panel-head"><div><h2>Trust and access controls</h2><p>Application guardrails are enforced in the API and database layer</p></div></div><div className="setting-line"><ShieldCheck size={18}/><div><strong>Role based access</strong><p>Members see their own tasks and earnings. Leaders manage group workflows.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><Wallet size={18}/><div><strong>Group approved payouts</strong><p>Settlement quorum is required before payment reconciliation.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><FileCheck2 size={18}/><div><strong>Immutable financial entries</strong><p>Corrections use adjustments and reversals, not edits to past credits.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><WifiOff size={18}/><div><strong>Offline progress sync</strong><p>Idempotent task updates can be queued and replayed after reconnection.</p></div><Badge tone="green">Enabled</Badge></div><p className="small-note">External public-programme figures shown in Reports are bundled reference data, not live operational API dependencies. {status?.external_catalogues?.message || "External data connectors are not enabled."}</p></section></div></>;
+  return <><PageHeading eyebrow="WORKSPACE CONFIGURATION" title="Settings & data" description="Manage workspace capabilities, data handling and the safeguards that keep group operations clear and accountable."/><div className="settings-grid"><section className="panel"><div className="panel-head"><div><h2>Product capabilities</h2><p>Services that support your group’s day-to-day work</p></div><ShieldCheck size={19} className="muted-icon"/></div><div className="integration-row"><div className="integration-icon integration-blue">AI</div><div><strong>Guided intelligence</strong><p>Order extraction, context-aware risk analysis, quality evidence review and workflow recommendations. Financial calculations and consequential actions remain rule-based or human-approved.</p><small>Recommendations are clearly separated from approved records and actions.</small></div><Badge tone="green">Available</Badge></div><div className="integration-row"><div className="integration-icon">ST</div><div><strong>Multilingual voice</strong><p>Hindi, Kannada and Indian-English speech input, with spoken replies where a matching voice is available.</p><small>Voice access follows the same workspace permissions as written updates.</small></div><Badge tone="green">Available</Badge></div><div className="integration-row"><div className="integration-icon integration-gold"><FileText size={17}/></div><div><strong>Secure files & notifications</strong><p>Work evidence and account notifications are handled through protected application services.</p><small>Private files remain separate from public product and catalogue information.</small></div><Badge tone="green">Available</Badge></div><div className="integration-row"><div className="integration-icon integration-blue"><ClipboardList size={17}/></div><div><strong>Operational records & workflow history</strong><p>Group, order, task and earnings records are retained with a history of guided workflow runs.</p><small>Operational records remain the source of truth for the workspace.</small></div><Badge tone="blue">Protected</Badge></div></section><section className="panel"><div className="panel-head"><div><h2>Trust and access controls</h2><p>Application guardrails are enforced in the API and database layer</p></div></div><div className="setting-line"><ShieldCheck size={18}/><div><strong>Role based access</strong><p>Members see their own tasks and earnings. Leaders manage group workflows.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><Wallet size={18}/><div><strong>Group approved payouts</strong><p>Settlement quorum is required before payment reconciliation.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><FileCheck2 size={18}/><div><strong>Immutable financial entries</strong><p>Corrections use adjustments and reversals, not edits to past credits.</p></div><Badge tone="green">Enabled</Badge></div><div className="setting-line"><WifiOff size={18}/><div><strong>Offline progress sync</strong><p>Idempotent task updates can be queued and replayed after reconnection.</p></div><Badge tone="green">Enabled</Badge></div><p className="small-note">External public-programme figures shown in Reports are bundled reference data, not live operational API dependencies. {status?.external_catalogues?.message || "External data connectors are not enabled."}</p></section></div></>;
 }
 
 const MEMBER_COPY = {
@@ -919,7 +1164,7 @@ function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorks
         setNote(transcript);
         const parsed = await api("/voice/command", { method: "POST", body: JSON.stringify({ text: transcript, language, task_id: selected?.id || null }) });
         if (parsed.extracted_quantity && selected) setQty(Math.min(selected.planned_quantity - selected.completed_quantity, parsed.extracted_quantity));
-        notify("Amazon Transcribe finished. Review the quantity and note before saving.", "success");
+        notify("Voice note ready. Review the quantity and note before saving.", "success");
       } catch (error) { notify(error.message, "error"); }
       finally { setVoiceTranscribing(false); }
       return;
@@ -927,7 +1172,7 @@ function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorks
     try { memberAudioRef.current = await beginAudioCapture(); setVoiceRecording(true); notify("Recording started. Stop when you have finished describing your progress.", "info"); }
     catch (error) { notify(error.message, "error"); }
   };
-  const speak=async()=>{if(!earnings)return;if(language==="kn"){notify("Kannada earnings are available as text. Voice playback is available in Hindi and English.","info");return;}const earned=Math.round((earnings.total_earned_paise||0)/100);const pending=Math.round((earnings.pending_paise||0)/100);const text=language==="hi"?`आपकी कुल स्वीकृत कमाई ${earned} रुपये है। बाकी भुगतान ${pending} रुपये है।`:`Your total approved earnings are ${earned} rupees. Pending payout is ${pending} rupees.`;try{await playAwsSpeech(text,language==="hi"?"hi-IN":"en-IN");}catch(error){notify(error.message,"info");}};
+  const speak=async()=>{if(!earnings)return;if(language==="kn"){notify("Kannada earnings are available as text. Voice playback is available in Hindi and English.","info");return;}const earned=Math.round((earnings.total_earned_paise||0)/100);const pending=Math.round((earnings.pending_paise||0)/100);const text=language==="hi"?`आपकी कुल स्वीकृत कमाई ${earned} रुपये है। बाकी भुगतान ${pending} रुपये है।`:`Your total approved earnings are ${earned} rupees. Pending payout is ${pending} rupees.`;try{await playAwsSpeech(text,language==="hi"?"hi-IN":"en-IN");}catch{notify("Spoken earnings are unavailable right now. Your earnings statement is still available as text.","info");}};
   useEffect(()=>()=>{try{memberAudioRef.current?.stop();memberAudioRef.current?.stream?.getTracks().forEach(track=>track.stop());}catch{/* already stopped */}},[]);
   return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong></div><div className="member-top-actions"><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar">{initials(user.full_name)}</button></div></header>
     <div className="member-body" id="member-home"><div className="eyebrow">{copy.workspace} · {online?copy.connected:copy.offline}</div><h1>{copy.greeting}, {user.full_name.split(" ")[0]}!</h1><p className="member-subtitle">{copy.subtitle}</p>

@@ -1,16 +1,30 @@
 import React, { useState } from "react";
 import {
-  LayoutDashboard, ShoppingBag, UsersRound, ClipboardList,
-  ClipboardCheck, Wallet, HeartHandshake, LogOut, X
+  LayoutDashboard, ShoppingBag, UsersRound, ClipboardList, Activity,
+  ClipboardCheck, Wallet, HeartHandshake, LogOut, X, Package, Layers3,
+  Truck, Users, ChartNoAxesCombined, Workflow, ScanSearch, Calculator, Scale, ClipboardCheck as QualityIcon, WalletCards, Route
 } from "lucide-react";
 
-const items = [
-  { key: "overview", label: "Overview", icon: LayoutDashboard },
-  { key: "orders", label: "Orders", icon: ShoppingBag },
-  { key: "members", label: "Members", icon: UsersRound },
-  { key: "allocation", label: "Work allocation", icon: ClipboardList },
-  { key: "quality", label: "Quality checks", icon: ClipboardCheck },
-  { key: "earnings", label: "Earnings", icon: Wallet },
+const groups = [
+  { label: "WORKSPACE", items: [
+    { key: "overview", label: "Overview", icon: LayoutDashboard },
+    { key: "orders", label: "Orders", icon: ShoppingBag },
+    { key: "order-intelligence", label: "Order Intelligence", icon: ScanSearch },
+    { key: "costing", label: "Costing & Pricing", icon: Calculator },
+    { key: "members", label: "Members", icon: UsersRound },
+    { key: "allocation", label: "FairWork · Allocation", icon: Scale },
+    { key: "rescue", label: "Production Coordinator", icon: Route, accent: true },
+    { key: "quality", label: "Quality Copilot", icon: QualityIcon },
+    { key: "earnings", label: "Earnings & Settlement", icon: WalletCards },
+  ]},
+  { label: "ENTERPRISE", items: [
+    { key: "inventory", label: "Materials & stock", icon: Package },
+    { key: "templates", label: "Production templates", icon: Layers3 },
+    { key: "suppliers", label: "Supplier network", icon: Truck },
+    { key: "community", label: "Community", icon: Users },
+    { key: "reports", label: "Reports & insights", icon: ChartNoAxesCombined },
+    { key: "intelligence", label: "Sakhi workflows", icon: Workflow },
+  ]},
 ];
 
 export default function Sidebar({ active, onNavigate, user, onSwitchWorkspace, mobileOpen = false, onClose }) {
@@ -24,7 +38,7 @@ export default function Sidebar({ active, onNavigate, user, onSwitchWorkspace, m
     <aside className={`sidebar ${mobileOpen ? "sidebar-mobile-open" : ""} ${expanded ? "" : "sidebar-collapsed"}`}>
       <div className="brand-lockup">
         <div className="brand-mark" aria-label="SakhiSarthi"><span>SS</span></div>
-        <div className="brand-text"><div className="brand-name">SakhiSarthi</div><div className="brand-caption">WORK · TRUST · GROWTH</div></div>
+        <div className="brand-text"><div className="brand-name">SakhiSarthi</div><div className="brand-hindi">सखी सारथी</div><div className="brand-caption">WORK · TRUST · GROWTH</div></div>
         <button className="icon-button sidebar-toggle" type="button" onClick={() => { if (window.matchMedia("(max-width: 920px)").matches) onClose?.(); else setExpanded(value => !value); }} aria-label="Toggle navigation">
           {mobileOpen ? <X size={19}/> : <span className="sidebar-toggle-lines">☰</span>}
         </button>
@@ -34,9 +48,12 @@ export default function Sidebar({ active, onNavigate, user, onSwitchWorkspace, m
         <div className="workspace-copy"><small>YOUR GROUP</small><strong>{user?.organization_name || user?.group_name || "SHG workspace"}</strong></div>
       </div>
       <nav className="nav-list" aria-label="Main workspace navigation">
-        {items.map(item => <button type="button" key={item.key} className={`nav-item ${active === item.key ? "active" : ""}`} onClick={() => navigate(item.key)}>
-          <item.icon size={19} strokeWidth={1.9}/><span>{item.label}</span>
-        </button>)}
+        {groups.map(group => <div className="nav-group" key={group.label}>
+          <div className="nav-section">{group.label}</div>
+          {group.items.map(item => <button type="button" key={item.key} className={`nav-item ${active === item.key ? "active" : ""} ${item.accent ? "nav-item-accent" : ""}`} onClick={() => navigate(item.key)} title={item.label}>
+            <item.icon size={19} strokeWidth={1.9}/><span>{item.label}</span>{item.accent && <i className="nav-item-live-dot" aria-hidden="true"/>}
+          </button>)}
+        </div>)}
       </nav>
       <div className="sidebar-bottom">
         <button className="workspace-return-button" type="button" onClick={onSwitchWorkspace}><LogOut size={16}/><span>Sign out</span></button>

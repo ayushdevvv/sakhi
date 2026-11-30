@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SakhiSarthi SS">
-  <rect x="18" y="18" width="476" height="476" rx="124" fill="#6d28d9"/>
+  <rect x="18" y="18" width="476" height="476" rx="124" fill="#135b49"/>
   <path d="M137 256c0-39 31-70 70-70 19 0 37 8 49 22 13-14 30-22 49-22 39 0 70 31 70 70 0 24-12 45-30 58l-89 74-89-74c-18-13-30-34-30-58Z" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="256" y="355" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="76" font-weight="900" letter-spacing="-7">SS</text>
 </svg>

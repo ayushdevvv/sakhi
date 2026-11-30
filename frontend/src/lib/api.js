@@ -1,13 +1,25 @@
 const configuredApiBase = (import.meta.env.VITE_API_BASE || "").trim();
 const API_BASE = (configuredApiBase || (import.meta.env.DEV ? "http://127.0.0.1:8000/api/v1" : "")).replace(/\/+$/, "");
 
+function safeServiceMessage(detail, fallback) {
+  if (typeof detail !== "string" || !detail.trim()) return fallback;
+  return detail
+    .replace(/Amazon Bedrock/gi, "SakhiSarthi assistant")
+    .replace(/Amazon Transcribe/gi, "voice input service")
+    .replace(/Amazon Polly/gi, "spoken-reply service")
+    .replace(/FastAPI/gi, "SakhiSarthi service")
+    .replace(/AWS/gi, "application")
+    .replace(/VITE_API_BASE/gi, "workspace connection")
+    .replace(/Amplify/gi, "deployment settings");
+}
+
 export function getToken() { return window.localStorage.getItem("sakhisarthi_token"); }
 export function setToken(token) { window.localStorage.setItem("sakhisarthi_token", token); }
 export function clearToken() { window.localStorage.removeItem("sakhisarthi_token"); }
 
 export async function api(path, options = {}) {
   if (!API_BASE) {
-    throw new Error("VITE_API_BASE is not configured. Add your deployed FastAPI URL in Amplify application environment variables and redeploy the frontend.");
+    throw new Error("This workspace is not connected to its service yet. Please contact your SakhiSarthi administrator.");
   }
   const { workspaceRole, demoRole, timeoutMs = 0, ...requestOptions } = options;
   const isFormData = typeof FormData !== "undefined" && requestOptions.body instanceof FormData;
@@ -29,22 +41,22 @@ export async function api(path, options = {}) {
     });
   } catch (error) {
     if (error?.name === "AbortError") {
-      throw new Error(`The workspace service did not respond within ${Math.round(timeoutMs / 1000)} seconds. Check the backend health endpoint and try again.`);
+      throw new Error("SakhiSarthi did not respond in time. Please try again.");
     }
-    throw new Error("The FastAPI service could not be reached. Check that the backend is deployed, its /health endpoint responds, and CORS allows this frontend domain (for example, your Amplify domain).");
+    throw new Error("SakhiSarthi could not be reached. Check your internet connection and try again.");
   } finally {
     if (timeoutId) window.clearTimeout(timeoutId);
   }
   const contentType = response.headers.get("content-type") || "";
   const body = contentType.includes("application/json") ? await response.json() : await response.text();
   if (!response.ok) {
-    throw new Error(body?.detail || `Request failed (${response.status})`);
+    throw new Error(safeServiceMessage(body?.detail, `We could not complete that request (${response.status}). Please try again.`));
   }
   return body;
 }
 
 export async function apiBlob(path, options = {}) {
-  if (!API_BASE) throw new Error("VITE_API_BASE is not configured. Add your deployed FastAPI URL in Amplify and redeploy.");
+  if (!API_BASE) throw new Error("This workspace is not connected to its service yet. Please contact your SakhiSarthi administrator.");
   const { workspaceRole, demoRole, ...requestOptions } = options;
   const headers = { ...(requestOptions.headers || {}) };
   const token = getToken();
@@ -54,11 +66,11 @@ export async function apiBlob(path, options = {}) {
   }
   let response;
   try { response = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers }); }
-  catch { throw new Error("The SakhiSarthi API could not be reached. Check the backend and network connection."); }
+  catch { throw new Error("SakhiSarthi could not be reached. Check your internet connection and try again."); }
   if (!response.ok) {
     const contentType = response.headers.get("content-type") || "";
     const body = contentType.includes("application/json") ? await response.json() : await response.text();
-    throw new Error(body?.detail || `Request failed (${response.status})`);
+    throw new Error(safeServiceMessage(body?.detail, `We could not complete that request (${response.status}). Please try again.`));
   }
   return response.blob();
 }
