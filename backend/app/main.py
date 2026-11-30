@@ -7,6 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import csv
 import io
+import json
 
 from fastapi import FastAPI, Depends, HTTPException, status, Query, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,6 +35,7 @@ from app.schemas.api import (
     RegisterRequest, CommunityProfileUpdate, CommunityPostCreate,
     CommunityApplicationCreate, CommunityApplicationUpdate, QualityEvidenceReviewRequest,
     TemplateVersionCreate, SupplierCreate, SupplierQuoteCreate, OrderFileExtractRequest, SpeechSynthesisRequest,
+    LanguagePreferenceUpdate, AssistantChatRequest,
 )
 from app.services.business import calculate_costing, generate_fair_allocation, calculate_rescue_plan, money_rupees
 from app.services.audit import audit
@@ -42,7 +44,7 @@ from app.agents.workflows import run_workflow
 from app.integrations.voice import (start_transcription, get_transcription, synthesize_speech,
     VoiceServiceNotConfigured, VoiceJobNotFound, VoiceLanguageNotSupported)
 from app.integrations.storage import store_private_object, read_private_object, iter_private_object, storage_backend
-from app.integrations.bedrock import analyze_image_json, BedrockNotConfigured
+from app.integrations.bedrock import analyze_image_json, converse_json, BedrockNotConfigured, BedrockResponseError
 from app.agents.llm import AGENT_CATALOG, active_ai_provider
 
 
@@ -529,7 +531,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     user = User(
         organization_id=organization.id, group_id=group.id, email=email,
         full_name=payload.full_name.strip(), password_hash=hash_password(payload.password),
-        role=payload.role, preferred_language="en", phone=(payload.phone or "").strip() or None,
+        role=payload.role, preferred_language=payload.preferred_language, phone=(payload.phone or "").strip() or None,
     )
     db.add(user)
     db.flush()
@@ -556,6 +558,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 @app.get(settings.api_v1_prefix + "/auth/me")
 def me(user: User = Depends(get_current_user)):
     return model_dict_user(user)
+
+
+@app.patch(settings.api_v1_prefix + "/auth/preferences")
+def update_auth_preferences(payload: LanguagePreferenceUpdate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    user.preferred_language = payload.preferred_language
+    db.commit()
+    return {"ok": True, "preferred_language": user.preferred_language}
 
 
 def _safe_external_url(value: str | None) -> str | None:
@@ -801,48 +810,103 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require_roles(
 def list_members(db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin", "treasurer", "production_coordinator", "inspector"))):
     group_id = group_scope(user)
     rows = db.execute(select(MemberProfile, User).join(User, User.id == MemberProfile.user_id).where(MemberProfile.group_id == group_id).order_by(User.full_name)).all()
+    member_ids = [u.id for _, u in rows]
+    task_rows = db.scalars(select(ProductionTask).where(ProductionTask.group_id == group_id, ProductionTask.assigned_user_id.in_(member_ids))).all() if member_ids else []
+    activity: dict[str, dict[str, int]] = {}
+    for task in task_rows:
+        stats = activity.setdefault(task.assigned_user_id, {"task_count": 0, "accepted_units": 0})
+        stats["task_count"] += 1
+        stats["accepted_units"] += int(task.accepted_quantity or 0)
     return [{"id": u.id, "profile_id": p.id, "name": u.full_name, "email": u.email, "role": u.role, "member_code": p.member_code,
              "skills": p.skills, "skill_levels": p.skill_levels, "available_hours_per_day": p.available_hours_per_day,
              "capacity_per_day": p.capacity_per_day, "available_today": member_available_today(p), "preferred_language": u.preferred_language,
-             "preferred_work": p.preferred_work} for p, u in rows]
+             "preferred_work": p.preferred_work, "task_count": activity.get(u.id, {}).get("task_count", 0),
+             "accepted_units": activity.get(u.id, {}).get("accepted_units", 0)} for p, u in rows]
 
 
 @app.post(settings.api_v1_prefix + "/members")
 def create_member(payload: MemberInvite, db: Session = Depends(get_db), user: User = Depends(require_roles("leader", "group_admin"))):
     email = payload.email.lower()
-    if db.scalar(select(User).where(User.email == email)):
-        raise HTTPException(409, "An account with this email already exists")
+    existing = db.scalar(select(User).where(User.email == email))
+    if existing and existing.role != "member":
+        raise HTTPException(409, "This email already belongs to a non member account")
+
     raw_token = secrets.token_urlsafe(36)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-    new_user = User(organization_id=user.organization_id, group_id=user.group_id, email=email, full_name=payload.full_name,
-                    phone=payload.phone, preferred_language=payload.preferred_language, role="member",
-                    password_hash=hash_password(secrets.token_urlsafe(32)))
-    db.add(new_user)
-    db.flush()
-    profile = MemberProfile(user_id=new_user.id, group_id=user.group_id, member_code=payload.member_code or f"MEM-{uuid4().hex[:6].upper()}",
-                            skills=payload.skills, capacity_per_day=payload.capacity_per_day, available_hours_per_day=payload.available_hours_per_day, available_today=False)
-    db.add(profile)
+    group = db.get(SHGGroup, user.group_id)
+    if not group:
+        raise HTTPException(404, "Your group could not be found")
+
+    if existing:
+        # A woman may create her member profile before her group leader invites her.
+        # Link that independent profile to this SHG instead of rejecting the invite.
+        old_group = db.get(SHGGroup, existing.group_id)
+        old_organization = db.get(Organization, existing.organization_id)
+        if existing.group_id != user.group_id:
+            if not old_organization or old_organization.kind != "community":
+                raise HTTPException(409, "This member already belongs to another group")
+            if old_group:
+                old_group.member_count = max(0, int(old_group.member_count or 0) - 1)
+            group.member_count = int(group.member_count or 0) + 1
+            existing.organization_id = user.organization_id
+            existing.group_id = user.group_id
+        existing.full_name = payload.full_name.strip() or existing.full_name
+        existing.phone = payload.phone or existing.phone
+        existing.preferred_language = payload.preferred_language
+        new_user = existing
+        profile = db.scalar(select(MemberProfile).where(MemberProfile.user_id == existing.id))
+        if profile:
+            profile.group_id = user.group_id
+            profile.member_code = payload.member_code or profile.member_code
+            profile.skills = payload.skills or profile.skills
+            profile.capacity_per_day = payload.capacity_per_day
+            profile.available_hours_per_day = payload.available_hours_per_day
+            profile.available_today = False
+        else:
+            profile = MemberProfile(user_id=existing.id, group_id=user.group_id,
+                                    member_code=payload.member_code or f"MEM-{uuid4().hex[:6].upper()}",
+                                    skills=payload.skills, capacity_per_day=payload.capacity_per_day,
+                                    available_hours_per_day=payload.available_hours_per_day, available_today=False)
+            db.add(profile)
+        # Earlier unused invitation links are invalidated when a fresh one is issued.
+        old_invites = db.scalars(select(Invitation).where(Invitation.user_id == existing.id, Invitation.accepted_at.is_(None))).all()
+        for previous in old_invites:
+            previous.accepted_at = now_utc()
+    else:
+        new_user = User(organization_id=user.organization_id, group_id=user.group_id, email=email,
+                        full_name=payload.full_name, phone=payload.phone,
+                        preferred_language=payload.preferred_language, role="member",
+                        password_hash=hash_password(secrets.token_urlsafe(32)))
+        db.add(new_user)
+        db.flush()
+        profile = MemberProfile(user_id=new_user.id, group_id=user.group_id,
+                                member_code=payload.member_code or f"MEM-{uuid4().hex[:6].upper()}",
+                                skills=payload.skills, capacity_per_day=payload.capacity_per_day,
+                                available_hours_per_day=payload.available_hours_per_day, available_today=False)
+        db.add(profile)
+        group.member_count = int(group.member_count or 0) + 1
+
     invitation = Invitation(organization_id=user.organization_id, group_id=user.group_id, user_id=new_user.id, email=email,
                             token_hash=token_hash, expires_at=now_utc() + timedelta(days=3))
     db.add(invitation)
-    group = db.get(SHGGroup, user.group_id)
-    if group:
-        group.member_count += 1
-    log_audit(db, user, "member.invited", "user", new_user.id, {"email": email})
+    log_audit(db, user, "member.invited", "user", new_user.id, {"email": email, "linked_existing_profile": bool(existing)})
     invite_url = f"{settings.frontend_url}/?invite={raw_token}"
-    if settings.is_production:
+    delivery = "manual_link"
+    if settings.is_production and settings.aws_ses_from_email:
         try:
             send_invitation_email(email, payload.full_name, invite_url)
-        except Exception as exc:
-            db.rollback()
-            raise HTTPException(503, f"Invitation email could not be delivered: {type(exc).__name__}. Configure a verified Amazon SES sender identity before inviting members.")
+            delivery = "email"
+        except Exception:
+            # Share the same single use three day link through the SHG's usual channel.
+            delivery = "manual_link"
+    elif not settings.is_production:
+        delivery = "development_link"
     db.commit()
-    response = {"id": new_user.id, "profile_id": profile.id, "name": new_user.full_name, "member_code": profile.member_code,
-                "invite_expires_at": invitation.expires_at.isoformat(), "delivery": "email" if settings.is_production else "development_link"}
-    # Only local development receives the raw token. Production sends it through the configured mail transport.
-    if not settings.is_production:
+    response = {"id": new_user.id, "profile_id": profile.id, "name": new_user.full_name,
+                "member_code": profile.member_code, "invite_expires_at": invitation.expires_at.isoformat(),
+                "delivery": delivery, "linked_existing_profile": bool(existing)}
+    if delivery != "email":
         response["invite_url"] = invite_url
-        response["invite_token"] = raw_token
     return response
 
 
@@ -880,10 +944,10 @@ def update_member(member_id: str, payload: MemberUpdate, db: Session = Depends(g
     profile = db.scalar(select(MemberProfile).where(MemberProfile.user_id == member_id))
     data = payload.model_dump(exclude_unset=True)
     if is_self and not is_leader:
-        allowed_self_fields = {"available_today", "available_hours_per_day", "preferred_work", "preferred_language"}
+        allowed_self_fields = {"available_today", "available_hours_per_day", "capacity_per_day", "preferred_work", "preferred_language"}
         forbidden = set(data) - allowed_self_fields
         if forbidden:
-            raise HTTPException(403, "Members may update only their language, availability and work preferences. Skills and capacity require leader verification.")
+            raise HTTPException(403, "Members may update their language, availability, daily capacity and work preferences. Skills remain managed by the group leader.")
     if "preferred_language" in data:
         member.preferred_language = data.pop("preferred_language")
     for key, value in data.items():
@@ -1476,21 +1540,40 @@ def review_inspection(inspection_id: str, payload: InspectionReview, db: Session
 
 
 @app.get(settings.api_v1_prefix + "/earnings")
-def earnings(member_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    target_id = member_id or user.id
-    if user.role == "member" and target_id != user.id:
-        raise HTTPException(403, "Members can only view their own earnings")
-    target = db.get(User, target_id)
-    if not target:
-        raise HTTPException(404, "Member not found")
-    require_same_group(user, target.group_id)
-    rows = db.scalars(select(LedgerEntry).where(LedgerEntry.member_id == target_id).order_by(desc(LedgerEntry.created_at))).all()
+def earnings(member_id: str | None = None, db: Session = Depends(get_db), user: User = Depends(require_roles("member", "leader", "treasurer", "group_admin"))):
+    """Members receive their own passbook; group managers receive the group ledger."""
+    if user.role == "member":
+        target_id = member_id or user.id
+        if target_id != user.id:
+            raise HTTPException(403, "Members can only view their own earnings")
+        target = user
+        member_ids = [user.id]
+        member_names = {user.id: user.full_name}
+    else:
+        if member_id:
+            target = db.get(User, member_id)
+            if not target or target.group_id != user.group_id or target.role != "member":
+                raise HTTPException(404, "Member not found")
+            member_ids = [target.id]
+            member_names = {target.id: target.full_name}
+        else:
+            members = db.scalars(select(User).where(User.group_id == user.group_id, User.role == "member").order_by(User.full_name)).all()
+            member_ids = [member.id for member in members]
+            member_names = {member.id: member.full_name for member in members}
+            target = None
+    if not member_ids:
+        return {"scope": "group", "member": None, "total_earned_paise": 0, "total_paid_paise": 0,
+                "pending_paise": 0, "total_earned_rupees": 0, "total_paid_rupees": 0,
+                "pending_rupees": 0, "entries": []}
+    rows = db.scalars(select(LedgerEntry).where(LedgerEntry.member_id.in_(member_ids)).order_by(desc(LedgerEntry.created_at))).all()
     earned = sum(x.amount_paise for x in rows if x.entry_type in ("earned", "adjustment"))
     paid = abs(sum(x.amount_paise for x in rows if x.entry_type == "payout"))
-    return {"member": {"id": target.id, "name": target.full_name, "language": target.preferred_language},
+    return {"scope": "member" if user.role == "member" or member_id else "group",
+            "member": ({"id": target.id, "name": target.full_name, "language": target.preferred_language} if target else None),
             "total_earned_paise": earned, "total_paid_paise": paid, "pending_paise": max(0, earned - paid),
             "total_earned_rupees": money_rupees(earned), "total_paid_rupees": money_rupees(paid), "pending_rupees": money_rupees(max(0, earned - paid)),
-            "entries": [{"id": x.id, "order_id": x.order_id, "task_id": x.task_id, "type": x.entry_type,
+            "entries": [{"id": x.id, "member_id": x.member_id, "member_name": member_names.get(x.member_id, "Group member"),
+                         "order_id": x.order_id, "task_id": x.task_id, "type": x.entry_type,
                          "amount_paise": x.amount_paise, "amount_rupees": money_rupees(x.amount_paise),
                          "description": x.description, "created_at": x.created_at.isoformat()} for x in rows]}
 
@@ -1878,6 +1961,35 @@ def get_agent_run(run_id: str, db: Session = Depends(get_db),
     return {"id": row.id, "workflow": row.workflow, "status": row.status,
             "created_at": row.created_at.isoformat(), "input": row.input_data,
             "result": row.output_data, "trace": row.agent_trace}
+
+
+@app.post(settings.api_v1_prefix + "/assistant/chat")
+def assistant_chat(payload: AssistantChatRequest, user: User = Depends(require_roles("leader", "member", "treasurer", "group_admin", "production_coordinator", "inspector"))):
+    """Online conversational guidance through Bedrock; the assistant cannot write records or move money."""
+    language_names = {"en": "English", "hi": "Hindi", "kn": "Kannada"}
+    system = (
+        "You are Sakhi, a respectful and practical helper for women who run or participate in Indian self help groups. "
+        "Answer in the requested language using simple everyday words and short steps. "
+        "Help with orders, assigned work, fair allocation, quality checks, availability, earnings and using SakhiSarthi. "
+        "Never invent a balance, work assignment, rate, payment, buyer or deadline. "
+        "Never claim to approve an order, change a record, transfer money or contact anyone. "
+        "For a live record change, direct the user to their group leader or the relevant screen. "
+        "Return only JSON with a single string field named reply."
+    )
+    prompt = json.dumps({"language": language_names[payload.language], "user_role": user.role,
+                         "question": payload.message.strip()}, ensure_ascii=False)
+    try:
+        result = converse_json(system=system, prompt=prompt, max_tokens=450, temperature=0.2)
+        reply = str(result.get("reply", "")).strip()
+        if not reply:
+            raise BedrockResponseError("Amazon Bedrock returned an empty reply.")
+        return {"reply": reply[:2200], "provider": "amazon_bedrock", "mode": "online"}
+    except BedrockNotConfigured as exc:
+        raise HTTPException(503, str(exc))
+    except BedrockResponseError as exc:
+        raise HTTPException(502, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Sakhi help could not reach Amazon Bedrock: {type(exc).__name__}")
 
 
 @app.post(settings.api_v1_prefix + "/voice/command")

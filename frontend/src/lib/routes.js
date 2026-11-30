@@ -1,8 +1,7 @@
 export const WORKSPACE_ROLES = Object.freeze(["leader", "member", "buyer", "federation"]);
 
 const VALID_SECTIONS = new Set([
-  "overview", "orders", "members", "allocation", "rescue", "quality",
-  "earnings", "inventory", "templates", "reports", "settings", "community",
+  "overview", "orders", "members", "allocation", "quality", "earnings",
 ]);
 
 export function parseAppRoute(pathname = "/") {
@@ -26,7 +25,7 @@ export function parseAppRoute(pathname = "/") {
 export function workspacePath(role, section = "overview") {
   const rolePath = role === "federation_admin" ? "federation" : role;
   const safeRole = WORKSPACE_ROLES.includes(rolePath) ? rolePath : "leader";
-  if (safeRole === "member") return section === "community" ? "/workspace/member/community" : "/workspace/member";
+  if (safeRole === "member") return "/workspace/member";
   if (safeRole === "buyer" || safeRole === "federation" || section === "overview") {
     return `/workspace/${safeRole}`;
   }

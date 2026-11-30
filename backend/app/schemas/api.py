@@ -7,6 +7,15 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class LanguagePreferenceUpdate(BaseModel):
+    preferred_language: str = Field(pattern="^(en|hi|kn)$")
+
+
+class AssistantChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1500)
+    language: str = Field(default="en", pattern="^(en|hi|kn)$")
+
+
 class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=160)
     email: EmailStr
@@ -17,6 +26,7 @@ class RegisterRequest(BaseModel):
     group_name: str | None = Field(default=None, max_length=180)
     state: str | None = Field(default=None, max_length=100)
     district: str | None = Field(default=None, max_length=100)
+    preferred_language: str = Field(default="en", pattern="^(en|hi|kn)$")
 
 
 class CommunityWorkSample(BaseModel):
