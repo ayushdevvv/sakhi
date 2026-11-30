@@ -2,11 +2,11 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowRight, ArrowUpRight, Building2, CalendarDays, CheckCircle2,
   CircleHelp, Clock3, FileText, HeartHandshake, Package, Plus,
-  RefreshCw, ShieldCheck, ShoppingBag, Users, Wallet
+  RefreshCw, ShieldCheck, ShoppingBag, Users, Wallet, Sun, Moon
 } from "lucide-react";
 import { api, money } from "../lib/api.js";
 
-function Header({ roleLabel, user, onSwitchWorkspace, onCreateAccount }) {
+function Header({ roleLabel, user, onSwitchWorkspace, onCreateAccount, theme = "light", setTheme }) {
   return <header className="role-portal-header">
     <a className="landing-brand" href="#workspace">
       <span className="landing-brand-mark"><HeartHandshake size={20}/></span>
@@ -14,6 +14,7 @@ function Header({ roleLabel, user, onSwitchWorkspace, onCreateAccount }) {
     </a>
     <div className="role-header-center"><span>{roleLabel}</span><small>{user?.full_name || "Workspace"}</small></div>
     <div className="role-header-actions">
+      <button type="button" className="theme-toggle-button" onClick={() => setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}<span>{theme === "dark" ? "Light" : "Dark"}</span></button>
       <button className="role-switch-workspace" onClick={onSwitchWorkspace}>Switch workspace</button>
     </div>
   </header>;
@@ -28,7 +29,7 @@ function SummaryTile({ icon: Icon, label, value, note, tone = "green" }) {
   </div>;
 }
 
-export function BuyerPortal({ user, onSwitchWorkspace, onCreateAccount, notify }) {
+export function BuyerPortal({ user, onSwitchWorkspace, onCreateAccount, notify, theme = "light", setTheme }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -42,7 +43,7 @@ export function BuyerPortal({ user, onSwitchWorkspace, onCreateAccount, notify }
   const rows = data?.orders || [];
 
   return <div className="role-portal-shell" id="workspace">
-    <Header roleLabel="Buyer workspace" user={user} onSwitchWorkspace={onSwitchWorkspace} onCreateAccount={onCreateAccount}/>
+    <Header roleLabel="Buyer workspace" user={user} onSwitchWorkspace={onSwitchWorkspace} onCreateAccount={onCreateAccount} theme={theme} setTheme={setTheme}/>
     <main className="role-portal-content">
       <div className="role-portal-welcome">
         <div>
@@ -50,7 +51,7 @@ export function BuyerPortal({ user, onSwitchWorkspace, onCreateAccount, notify }
           <h1>Good morning, {data?.buyer?.name || user?.full_name || "there"}.</h1>
           <p>Keep your orders, production updates and delivery commitments in one place.</p>
         </div>
-        <button className="role-refresh-button" onClick={refresh}><RefreshCw size={16}/> Refresh</button>
+        <button className="role-refresh-button" onClick={refresh} disabled={loading}><RefreshCw size={16} className={loading ? "spin-animation" : ""}/> Refresh</button>
       </div>
       <div className="role-summary-grid">
         <SummaryTile icon={ShoppingBag} label="Total orders" value={loading ? "—" : data?.summary?.orders ?? 0} note="Orders placed with SHG enterprises" tone="purple"/>
@@ -69,7 +70,7 @@ export function BuyerPortal({ user, onSwitchWorkspace, onCreateAccount, notify }
   </div>;
 }
 
-export function FederationPortal({ user, onSwitchWorkspace, onCreateAccount, notify }) {
+export function FederationPortal({ user, onSwitchWorkspace, onCreateAccount, notify, theme = "light", setTheme }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -83,7 +84,7 @@ export function FederationPortal({ user, onSwitchWorkspace, onCreateAccount, not
   const summary = data?.summary || {};
 
   return <div className="role-portal-shell" id="workspace">
-    <Header roleLabel="Federation workspace" user={user} onSwitchWorkspace={onSwitchWorkspace} onCreateAccount={onCreateAccount}/>
+    <Header roleLabel="Federation workspace" user={user} onSwitchWorkspace={onSwitchWorkspace} onCreateAccount={onCreateAccount} theme={theme} setTheme={setTheme}/>
     <main className="role-portal-content">
       <div className="role-portal-welcome">
         <div>
@@ -91,7 +92,7 @@ export function FederationPortal({ user, onSwitchWorkspace, onCreateAccount, not
           <h1>One view across the network.</h1>
           <p>Follow group level activity, production commitments and enterprise capacity.</p>
         </div>
-        <button className="role-refresh-button" onClick={refresh}><RefreshCw size={16}/> Refresh</button>
+        <button className="role-refresh-button" onClick={refresh} disabled={loading}><RefreshCw size={16} className={loading ? "spin-animation" : ""}/> Refresh</button>
       </div>
       <div className="role-summary-grid">
         <SummaryTile icon={Building2} label="SHG groups" value={loading ? "—" : summary.groups ?? 0} note="Groups in this organisation" tone="purple"/>

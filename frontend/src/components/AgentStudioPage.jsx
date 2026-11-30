@@ -35,6 +35,8 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState(null);
   const [selectedRun, setSelectedRun] = useState(null);
+  const [showExample, setShowExample] = useState(true);
+  const [sampleCalculated, setSampleCalculated] = useState(false);
 
   const refresh = async () => {
     setLoading(true);
@@ -75,6 +77,13 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
 
   const run = async event => {
     event.preventDefault();
+    if (workflow === "costing" && !orderId && orders.length === 0) {
+      setShowExample(true);
+      setSampleCalculated(true);
+      setResult(null);
+      setSelectedRun(null);
+      return;
+    }
     if (["full_order_review", "costing", "fairwork", "production_rescue", "quality_review", "settlement_audit"].includes(workflow) && !orderId) {
       notify("Select a recorded order for this workflow. The agent will not invent order data.", "warning"); return;
     }
@@ -115,16 +124,16 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
     </div>
 
     <div className="agent-principles-grid">
-      <div className="agent-principle"><BrainCircuit size={19}/><div><strong>Reasoning layer</strong><span>Guided analysis can explain evidence and highlight risks.</span></div></div>
-      <div className="agent-principle"><Workflow size={19}/><div><strong>Business engine</strong><span>Cost, capacity, allocation and earnings stay deterministic.</span></div></div>
-      <div className="agent-principle"><ShieldCheck size={19}/><div><strong>Human approvals</strong><span>No agent accepts orders, assigns work or moves money.</span></div></div>
+      <div className="agent-principle"><BrainCircuit size={19}/><div><strong>Clear recommendations</strong><span>Every suggestion is linked to the information available for review.</span></div></div>
+      <div className="agent-principle"><Workflow size={19}/><div><strong>Reliable calculations</strong><span>Costs, capacity and earnings follow clear business rules.</span></div></div>
+      <div className="agent-principle"><ShieldCheck size={19}/><div><strong>You stay in control</strong><span>Orders, work allocation and payments always need human approval.</span></div></div>
     </div>
 
     <div className="agent-workspace-grid">
       <section className="panel agent-run-panel">
         <div className="panel-head"><div><h2>Start a workflow</h2><p>Use an existing order or submit a buyer request for draft extraction.</p></div><span className="badge badge-success">REVIEW BEFORE ACTION</span></div>
         <form className="agent-run-form" onSubmit={run}>
-          <label>Workflow<select value={workflow} onChange={e=>setWorkflow(e.target.value)}>{workflows.map(([key,name])=><option value={key} key={key}>{name}</option>)}</select></label>
+          <label>Workflow<select value={workflow} onChange={e=>{setWorkflow(e.target.value);setSampleCalculated(false);}}>{workflows.map(([key,name])=><option value={key} key={key}>{name}</option>)}</select></label>
           <label>Order context<select value={orderId} onChange={e=>setOrderId(e.target.value)}><option value="">Choose a recorded order</option>{orders.map(order=><option value={order.id} key={order.id}>{order.order_code} · {order.product_name} · {order.status}</option>)}</select></label>
           {workflow === "order_intake" && <>
             <div className="agent-voice-row">
@@ -136,15 +145,32 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
             <label>Or upload a buyer order image / text PDF<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>setOrderFile(e.target.files?.[0]||null)}/><small>Image and document review is available where enabled. Scanned PDFs may need page images.</small></label>
           </>}
           {["full_order_review", "fairwork", "production_rescue"].includes(workflow) && <label>{workflow === "production_rescue" ? "Days remaining" : "Planning window"}<select required value={days} onChange={e=>setDays(Number(e.target.value))}><option value={0}>Choose planning window</option><option value={1}>1 day</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={10}>10 days</option><option value={14}>14 days</option><option value={21}>21 days</option><option value={30}>30 days</option></select></label>}
-          <div className="agent-form-footer"><small>Agent output is a proposal. The application does not commit any consequential action from this screen.</small><button className="btn btn-primary" disabled={running || loading} type="submit">{running ? <><span className="button-spinner"/> Running agents…</> : <><Play size={15}/> Run workflow</>}</button></div>
+          {orders.length === 0 && workflow !== "order_intake" && <div className="agent-form-hint"><ShieldCheck size={16}/><span>No recorded orders yet. You can still explore the sample costing walkthrough below. Sample figures are illustrative and are not saved.</span></div>}
+          <div className="agent-form-footer"><small>Recommendations are for review. This screen does not accept orders, assign work or move money.</small><div className="agent-footer-actions">{workflow === "costing" && <button className="btn btn-secondary" type="button" onClick={() => setShowExample(value => !value)}>{showExample ? "Hide sample" : "View sample"}</button>}<button className="btn btn-primary" disabled={running || loading} type="submit">{running ? <><span className="button-spinner"/> Running…</> : <><Play size={15}/> {workflow === "costing" && orders.length === 0 && !orderId ? "Run sample calculation" : "Run workflow"}</>}</button></div></div>
         </form>
       </section>
       <section className="panel agent-roster-panel">
-        <div className="panel-head"><div><h2>What each workflow can do</h2><p>Specialised help for every stage of an order</p></div><button className="icon-button" onClick={refresh} aria-label="Refresh workflows"><RefreshCw size={16}/></button></div>
+        <div className="panel-head"><div><h2>What each workflow can do</h2><p>Specialised help for every stage of an order</p></div><button className="icon-button" onClick={refresh} disabled={loading} aria-label="Refresh workflows" title="Refresh workflows"><RefreshCw size={16} className={loading ? "spin-animation" : ""}/></button></div>
         <div className="agent-roster">{loading ? <div className="skeleton large"/> : (catalog?.agents || []).map((agent,index)=><div className="agent-roster-row" key={agent.key}><div className={`agent-number agent-number-${index+1}`}>0{index+1}</div><div><strong>{agent.name}</strong><span>{agent.purpose}</span><small>Available for guided review</small></div><ShieldCheck size={16}/></div>)}</div>
         {!loading && !catalog?.agents?.length && <p className="agent-empty-note">Agent catalogue is not available yet.</p>}
       </section>
     </div>
+
+    {showExample && workflow === "costing" && <section className="panel agent-example-panel">
+      <div className="panel-head"><div><div className="eyebrow">SAMPLE WALKTHROUGH · NOT SAVED</div><h2>See how a cost sheet comes together</h2><p>An illustrative order for 500 reusable cotton bags. Replace every figure with your supplier quotes and agreed labour rates.</p></div><span className="badge badge-blue">{sampleCalculated ? "Preview ready" : "Illustrative figures"}</span></div>
+      {sampleCalculated && <div className="agent-sample-run-banner"><CheckCircle2 size={17}/><span><strong>Sample calculation complete.</strong> The cost sheet below is a local preview only. No order or financial record was created.</span></div>}
+      <div className="agent-example-metrics">
+        <article className="agent-example-metric"><small>Example quantity</small><strong>500 <span>bags</span></strong><em>Reusable cotton bags</em></article>
+        <article className="agent-example-metric"><small>Cost per unit</small><strong>₹52</strong><em>Materials, labour and operations</em></article>
+        <article className="agent-example-metric"><small>Suggested quote</small><strong>₹72 <span>/ unit</span></strong><em>₹36,000 total buyer quote</em></article>
+        <article className="agent-example-metric agent-example-metric-accent"><small>Gross margin</small><strong>27.8%</strong><em>₹10,000 contribution across the order</em></article>
+      </div>
+      <div className="agent-example-lower">
+        <div className="agent-example-table-wrap"><div className="agent-example-subhead"><strong>Example cost breakdown</strong><span>Per finished bag</span></div><div className="agent-example-cost-row"><span>Raw materials</span><strong>₹18.00</strong></div><div className="agent-example-cost-row"><span>Member labour</span><strong>₹22.00</strong></div><div className="agent-example-cost-row"><span>Packaging</span><strong>₹4.00</strong></div><div className="agent-example-cost-row"><span>Transport</span><strong>₹3.00</strong></div><div className="agent-example-cost-row"><span>Overheads and wastage reserve</span><strong>₹5.00</strong></div><div className="agent-example-cost-row total"><span>Total estimated cost</span><strong>₹52.00</strong></div></div>
+        <div className="agent-example-callout"><div className="agent-example-callout-icon"><Sparkles size={18}/></div><strong>What this tells the group</strong><p>At a ₹72 selling price, the example leaves ₹20 per bag before any costs not included above. Validate the inputs, delivery terms and buyer requirements before sharing a quote.</p><div className="agent-example-comparison"><span>Estimated production cost</span><strong>₹26,000</strong></div><div className="agent-example-comparison"><span>Suggested quote value</span><strong>₹36,000</strong></div></div>
+      </div>
+      <div className="agent-example-footnote"><ShieldCheck size={15}/> Illustrative demo only. These values are not group records, supplier quotes or a saved buyer commitment.</div>
+    </section>}
 
     {activeResult && <section className="panel agent-result-panel">
       <div className="panel-head"><div><h2>{selectedRun ? `Run · ${pretty(selectedRun.workflow)}` : "Workflow result"}</h2><p>{selectedRun?.created_at ? new Date(selectedRun.created_at).toLocaleString("en-IN") : "Just completed"} · {activeTrace.length} agent stage(s)</p></div><span className="badge badge-warning">Human review required</span></div>
@@ -154,7 +180,7 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
     </section>}
 
     <section className="panel agent-history-panel">
-      <div className="panel-head"><div><h2>Recent agent runs</h2><p>Saved workflow activity for this group</p></div><button className="btn btn-secondary btn-sm" onClick={refresh}><RefreshCw size={13}/> Refresh</button></div>
+      <div className="panel-head"><div><h2>Recent agent runs</h2><p>Saved workflow activity for this group</p></div><button className="btn btn-secondary btn-sm" onClick={refresh} disabled={loading}><RefreshCw size={13} className={loading ? "spin-animation" : ""}/> Refresh</button></div>
       {runs.length ? <div className="agent-history-list">{runs.map(item=><button key={item.id} className="agent-history-row" onClick={()=>openRun(item.id)}><span className="agent-history-icon"><Activity size={16}/></span><span className="agent-history-copy"><strong>{pretty(item.workflow)}</strong><small>{new Date(item.created_at).toLocaleString("en-IN")} · {item.trace?.length || 0} agents</small></span><span className="badge badge-success">{pretty(item.status)}</span></button>)}</div> : <div className="agent-empty-state"><FileSearch size={24}/><strong>No agent runs yet</strong><span>Run your first workflow against a recorded order to create an auditable execution record.</span></div>}
     </section>
   </div>;

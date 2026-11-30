@@ -5,7 +5,7 @@ import {
   Plus, RefreshCw, Search, ShieldCheck, Sparkles, Target, TrendingUp, Users, WifiOff,
   Wallet, X, AlertTriangle, CalendarDays, Boxes, CircleHelp, Volume2, ClipboardCheck,
   WandSparkles, Siren, ChartNoAxesCombined, ShoppingBag, Activity, FileText, UsersRound, BriefcaseBusiness, Play, ClipboardList,
-  MicOff, Send, MessageCircle, Pause, LoaderCircle
+  MicOff, Send, MessageCircle, Pause, LoaderCircle, Sun, Moon
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
@@ -46,6 +46,7 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [active, setActive] = useState("overview");
   const [language, setLanguage] = useState(() => localStorage.getItem("sakhisarthi_language") || "en");
+  const [theme, setTheme] = useState(() => localStorage.getItem("sakhisarthi_theme") === "dark" ? "dark" : "light");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -75,6 +76,14 @@ export default function App() {
     }
   };
   useDocumentLanguage(language);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    localStorage.setItem("sakhisarthi_theme", theme);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#101a15" : "#f5f8f6");
+  }, [theme]);
 
   const login = async (email, password) => {
     setLoginLoading(true);
@@ -306,21 +315,21 @@ export default function App() {
     const currentRoute = parseAppRoute(window.location.pathname);
     const isInvitation = new URLSearchParams(window.location.search).has("invite");
     if (currentRoute.kind === "signin" || isInvitation) {
-      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify} onCreateAccount={createAccountButton}/>;
+      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify} onCreateAccount={createAccountButton} theme={theme} setTheme={setTheme}/>;
     } else {
-      content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError} directEntry={DIRECT_ROLE_ENTRY} language={language} setLanguage={changeLanguage}/>;
+      content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError} directEntry={DIRECT_ROLE_ENTRY} language={language} setLanguage={changeLanguage} theme={theme} setTheme={setTheme}/>;
     }
   } else if (user?.role === "buyer") {
-    content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
+    content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} theme={theme} setTheme={setTheme}/>;
   } else if (user?.role === "federation_admin") {
-    content = <FederationPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
+    content = <FederationPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} theme={theme} setTheme={setTheme}/>;
     } else if (memberMode || user?.role === "member") {
-    content = <MemberPortal user={user} language={language} setLanguage={changeLanguage} onLeaderMode={switchMemberMode} onSwitchWorkspace={switchWorkspace} notify={notify} online={online}/>;
+    content = <MemberPortal user={user} language={language} setLanguage={changeLanguage} onLeaderMode={switchMemberMode} onSwitchWorkspace={switchWorkspace} notify={notify} online={online} theme={theme} setTheme={setTheme}/>;
   } else {
     content = <div className="app-shell">
       <Sidebar active={active} onNavigate={navigateSection} user={user} onSwitchWorkspace={switchWorkspace} mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)}/>
       <main className="main-shell">
-        <Topbar user={user} language={language} setLanguage={changeLanguage} online={online} onSignOut={switchWorkspace} onMenuToggle={() => setMobileNavOpen(true)} active={active}/>
+        <Topbar user={user} language={language} setLanguage={changeLanguage} online={online} onSignOut={switchWorkspace} onMenuToggle={() => setMobileNavOpen(true)} active={active} theme={theme} setTheme={setTheme}/>
         <div className="page-content">
           {active === "overview" && <Dashboard onNavigate={navigateSection} notify={notify} user={user} language={language}/>}
           {active === "orders" && <OrdersPage notify={notify}/>}
@@ -562,7 +571,7 @@ function WorkspaceConnectionScreen({ role, error, onRetry, onBack, retrying }) {
   </main>;
 }
 
-function LoginScreen({ onLogin, loading, notify, onCreateAccount }) {
+function LoginScreen({ onLogin, loading, notify, onCreateAccount, theme = "light", setTheme }) {
   const inviteToken = new URLSearchParams(window.location.search).get("invite");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -583,9 +592,10 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount }) {
     finally { setInviteLoading(false); }
   };
   return <div className="login-page">
+    <button type="button" className="theme-toggle-button login-theme-toggle" onClick={() => setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}<span>{theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
     <div className="login-visual"><div className="login-visual-top"><div className="brand-mark"><HeartHandshake size={22}/></div><span>SAKHISARTHI</span></div>
       <div className="login-copy"><div className="eyebrow eyebrow-light">COLLECTIVE WORK. FAIR EARNINGS.</div><h1>One order.<br/><em>Every contribution</em><br/>accounted for.</h1><p>The operating system for women led collective enterprises. Coordinate production, protect trust and make every earning explainable.</p><div className="login-feature-list"><span><Check size={15}/> Fair work allocation</span><span><Check size={15}/> Stage wise quality</span><span><Check size={15}/> Transparent earnings</span></div></div>
-      <div className="login-visual-bottom"><span>VOICE FIRST · MULTILINGUAL · OFFLINE READY</span><span>TECH4BHARAT 2026</span></div>
+      <div className="login-visual-bottom"><span>VOICE FIRST · MULTILINGUAL · OFFLINE READY</span><span>BUILT FOR SHG ENTERPRISES</span></div>
     </div>
     <div className="login-panel"><div className="login-form-wrap">
       {inviteToken ? <><div className="login-form-top"><div className="eyebrow">MEMBER INVITATION</div><h2>Set up your account</h2><p>Create a private password to access your work and earnings.</p></div>
@@ -1109,7 +1119,7 @@ const MEMBER_COPY = {
   kn: { workspace:"ನಿಮ್ಮ ಕಾರ್ಯಕ್ಷೇತ್ರ", connected:"ಸಂಪರ್ಕದಲ್ಲಿದೆ", offline:"ಆಫ್‌ಲೈನ್", greeting:"ನಮಸ್ಕಾರ", subtitle:"ಇಂದಿನ ನಿಮ್ಮ ಕೆಲಸದ ವಿವರ ಇಲ್ಲಿದೆ.", community:"ಸಮುದಾಯ", signout:"ಸೈನ್ ಔಟ್", assignment:"ಇಂದಿನ ಕೆಲಸ", loadingAssignments:"ಕೆಲಸ ಲೋಡ್ ಆಗುತ್ತಿದೆ…", noTask:"ಸಕ್ರಿಯ ಕೆಲಸವಿಲ್ಲ", completed:"ಪೂರ್ಣಗೊಂಡಿದೆ", remaining:"ಬಾಕಿ ಇದೆ", accept:"ಈ ಕೆಲಸವನ್ನು ಸ್ವೀಕರಿಸಿ", waitingLeader:"ನೀವು ಸ್ವೀಕರಿಸಿದ್ದೀರಿ. ಗುಂಪಿನ ನಾಯಕಿಯ ಅನುಮೋದನೆ ಬಾಕಿಯಿದೆ.", update:"ನನ್ನ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ", earnings:"ನಿಮ್ಮ ಅನುಮೋದಿತ ಆದಾಯ", paid:"ಪಾವತಿಸಲಾಗಿದೆ", pending:"ಬಾಕಿ", listen:"ನನ್ನ ಆದಾಯವನ್ನು ಕೇಳಿ", statement:"ಆದಾಯದ ವಿವರ ಕೇಳಿ", myWork:"ನನ್ನ ಕೆಲಸ", assignments:"ಕೆಲಸ ಮತ್ತು ಒಪ್ಪಿದ ದರಗಳು", private:"ಖಾಸಗಿ ದಾಖಲೆ", noWork:"ಇನ್ನೂ ಕೆಲಸ ದಾಖಲಾಗಿಲ್ಲ", noWorkText:"ನಿಮ್ಮ ಗುಂಪಿಗೆ ಸೇರಲು ಈ ಇಮೇಲ್‌ಗೆ ಆಹ್ವಾನ ಕಳುಹಿಸಲು ನಾಯಕಿಗೆ ತಿಳಿಸಿ. ಆಹ್ವಾನ ಸ್ವೀಕರಿಸಿದ ನಂತರ ಕೆಲಸ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", availability:"ಇಂದಿನ ಲಭ್ಯತೆ", available:"ಇಂದು ಲಭ್ಯವಿದೆ", unavailable:"ಇಂದು ಲಭ್ಯವಿಲ್ಲ", capacityNotSet:"ಗುಂಪು ಇನ್ನೂ ಸಾಮರ್ಥ್ಯವನ್ನು ಹೊಂದಿಸಿಲ್ಲ", markAvailable:"ಲಭ್ಯವಿದೆ ಎಂದು ಗುರುತಿಸಿ", markUnavailable:"ಲಭ್ಯವಿಲ್ಲ ಎಂದು ಗುರುತಿಸಿ", help:"ಕೆಲಸದಲ್ಲಿ ಸಹಾಯ ಬೇಕೇ?", helpText:"ಸಾಮಗ್ರಿ ಕಡಿಮೆ ಇದ್ದರೆ ಅಥವಾ ವಿಳಂಬವಾಗುವ ಸಾಧ್ಯತೆ ಇದ್ದರೆ ಗುಂಪಿನ ನಾಯಕಿಗೆ ತಿಳಿಸಿ.", progressTitle:"ನನ್ನ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ", completedSoFar:"ಇದುವರೆಗೆ ಪೂರ್ಣ", of:"ರಲ್ಲಿ", note:"ಟಿಪ್ಪಣಿ ಅಥವಾ ಅಡಚಣೆ", speak:"ಮಾತನಾಡಿ ದಾಖಲಿಸಿ", cancel:"ರದ್ದುಮಾಡಿ", save:"ಪ್ರಗತಿಯನ್ನು ಉಳಿಸಿ" }
 };
 
-function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, onCreateAccount, onCommunity, notify, online }) {
+function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, onCreateAccount, onCommunity, notify, online, theme = "light", setTheme }) {
   const copy=MEMBER_COPY[language]||MEMBER_COPY.en;
   const [tasks,setTasks]=useState([]);const [earnings,setEarnings]=useState(null);const [selected,setSelected]=useState(null);const [qty,setQty]=useState("");const [note,setNote]=useState("");const [showProgress,setShowProgress]=useState(false);const [pendingSync,setPendingSync]=useState(0);const [rejectedSync,setRejectedSync]=useState([]);const [loading,setLoading]=useState(true);const [availableToday,setAvailableToday]=useState(null);const [availabilityProfile,setAvailabilityProfile]=useState(null);const [capacityDraft,setCapacityDraft]=useState("8");const [hoursDraft,setHoursDraft]=useState("4");const [savingAvailability,setSavingAvailability]=useState(false);const [voiceRecording,setVoiceRecording]=useState(false);const [voiceTranscribing,setVoiceTranscribing]=useState(false);const memberAudioRef=useRef(null);
   const refresh=()=>{setLoading(true);if(!navigator.onLine){return Promise.all([getCachedMemberTasks(user.id),queuedCount(user.id),rejectedMutations(user.id)]).then(([cached,q,r])=>{setTasks(cached?.tasks||[]);setEarnings(null);setPendingSync(q);setRejectedSync(r);if(!cached)notify("No offline task snapshot is saved on this device yet. Connect once to sync your assignments.","info");}).finally(()=>setLoading(false));}return Promise.allSettled([api("/tasks/mine"),api("/earnings"),queuedCount(user.id),rejectedMutations(user.id)]).then(async results=>{const [taskResult,earningResult,queueResult,rejectedResult]=results;if(taskResult.status==="fulfilled"){setTasks(taskResult.value);void cacheMemberTasks(user.id,taskResult.value);}else{const cached=await getCachedMemberTasks(user.id);if(cached)setTasks(cached.tasks||[]);else notify(taskResult.reason?.message||"Your assignments could not be loaded.","error");}if(earningResult.status==="fulfilled")setEarnings(earningResult.value);else{setEarnings(null);notify(earningResult.reason?.message||"Earnings need a live connection.","info");}setPendingSync(queueResult.status==="fulfilled"?queueResult.value:0);setRejectedSync(rejectedResult.status==="fulfilled"?rejectedResult.value:[]);}).finally(()=>setLoading(false));};
@@ -1174,7 +1184,7 @@ function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorks
   };
   const speak=async()=>{if(!earnings)return;if(language==="kn"){notify("Kannada earnings are available as text. Voice playback is available in Hindi and English.","info");return;}const earned=Math.round((earnings.total_earned_paise||0)/100);const pending=Math.round((earnings.pending_paise||0)/100);const text=language==="hi"?`आपकी कुल स्वीकृत कमाई ${earned} रुपये है। बाकी भुगतान ${pending} रुपये है।`:`Your total approved earnings are ${earned} rupees. Pending payout is ${pending} rupees.`;try{await playAwsSpeech(text,language==="hi"?"hi-IN":"en-IN");}catch{notify("Spoken earnings are unavailable right now. Your earnings statement is still available as text.","info");}};
   useEffect(()=>()=>{try{memberAudioRef.current?.stop();memberAudioRef.current?.stream?.getTracks().forEach(track=>track.stop());}catch{/* already stopped */}},[]);
-  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong></div><div className="member-top-actions"><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar">{initials(user.full_name)}</button></div></header>
+  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong></div><div className="member-top-actions"><button type="button" className="theme-toggle-button" onClick={()=>setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={18}/> : <Moon size={18}/>}<span>{theme === "dark" ? "Light" : "Dark"}</span></button><select value={language} onChange={e=>updateLanguage(e.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar">{initials(user.full_name)}</button></div></header>
     <div className="member-body" id="member-home"><div className="eyebrow">{copy.workspace} · {online?copy.connected:copy.offline}</div><h1>{copy.greeting}, {user.full_name.split(" ")[0]}!</h1><p className="member-subtitle">{copy.subtitle}</p>
       {availabilityProfile && (!availabilityProfile.capacity_per_day || !availabilityProfile.available_hours_per_day) ? <form className="member-availability-setup" onSubmit={saveCapacityProfile}><div><strong>{language === "hi" ? "अपनी काम की क्षमता बताएँ" : language === "kn" ? "ನಿಮ್ಮ ಕೆಲಸದ ಸಾಮರ್ಥ್ಯ ತಿಳಿಸಿ" : "Set your work capacity"}</strong><p>{language === "hi" ? "इससे समूह प्रमुख आपके लिए उचित काम चुन सकती हैं।" : language === "kn" ? "ಇದರಿಂದ ಗುಂಪಿನ ನಾಯಕಿ ನಿಮಗೆ ಸೂಕ್ತ ಕೆಲಸ ಹಂಚಬಹುದು." : "This helps your group leader plan suitable work for you."}</p></div><label>{language === "hi" ? "प्रतिदिन इकाइयाँ" : language === "kn" ? "ದಿನದ ಘಟಕಗಳು" : "Units per day"}<input type="number" min="1" max="500" value={capacityDraft} onChange={event=>setCapacityDraft(event.target.value)} required/></label><label>{language === "hi" ? "प्रतिदिन घंटे" : language === "kn" ? "ದಿನದ ಗಂಟೆಗಳು" : "Hours per day"}<input type="number" min="1" max="12" value={hoursDraft} onChange={event=>setHoursDraft(event.target.value)} required/></label><Button size="sm" type="submit" disabled={savingAvailability}>{savingAvailability ? "Saving…" : (language === "hi" ? "क्षमता सहेजें" : language === "kn" ? "ಸಾಮರ್ಥ್ಯ ಉಳಿಸಿ" : "Save capacity")}</Button></form> : <div className="member-availability-control"><div><small>{copy.availability}</small><strong>{availableToday === null ? "—" : availableToday ? copy.available : copy.unavailable}</strong></div><Button size="sm" variant="secondary" onClick={toggleAvailability} disabled={availableToday === null || savingAvailability}>{savingAvailability ? "Saving…" : availableToday ? copy.markUnavailable : copy.markAvailable}</Button></div>}
       {pendingSync>0&&<div className="notice notice-purple"><RefreshCw size={17}/><div><strong>{pendingSync} update(s) saved on this phone</strong><p>They will synchronise automatically when the connection returns.</p></div></div>}

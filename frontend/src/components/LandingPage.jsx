@@ -1,7 +1,7 @@
 import React from "react";
 import {
   ArrowRight, ArrowUpRight, Building2, HandHeart, HeartHandshake,
-  ShieldCheck, Languages, Wifi, ChevronDown
+  ShieldCheck, Languages, Wifi, ChevronDown, Sun, Moon
 } from "lucide-react";
 
 const roles = [
@@ -23,7 +23,7 @@ const roles = [
   },
 ];
 
-export default function LandingPage({ onJoin, loadingRole, error, directEntry = false, language = "en", setLanguage }) {
+export default function LandingPage({ onJoin, loadingRole, error, directEntry = false, language = "en", setLanguage, theme = "light", setTheme }) {
   const hi = language === "hi";
   const kn = language === "kn";
   const copy = hi ? {
@@ -66,6 +66,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
         <a href="#join-sakhisarthi">{hi ? "सदस्य बनें" : kn ? "ಸೇರಿಕೊಳ್ಳಿ" : "Join your group"}</a>
       </nav>
       <div className="landing-nav-actions">
+        <button type="button" className="theme-toggle-button" onClick={() => setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}<span>{theme === "dark" ? "Light" : "Dark"}</span></button>
         <div className="landing-language"><Languages size={15}/><select value={language} onChange={e => setLanguage?.(e.target.value)} aria-label="Language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><ChevronDown size={12}/></div>
         <a className="landing-signin-link" href="/signin">{copy.signIn}</a>
         <a className="landing-nav-cta" href="#join-sakhisarthi">{copy.join} <ArrowUpRight size={16}/></a>
@@ -111,7 +112,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
               <span className="join-role-icon"><Icon size={22} strokeWidth={1.9}/></span>
               <span className="join-role-title">{title}</span>
               <span className="join-role-description">{description}</span>
-              <span className="join-role-action">{loading ? (hi ? "खोल रहे हैं…" : kn ? "ತೆರೆಯಲಾಗುತ್ತಿದೆ…" : "Opening…") : (role.key === "leader" ? copy.leader : copy.member)}<ArrowRight size={16}/></span>
+              <span className="join-role-action">{loading ? <><span className="spinner-ring button-inline-spinner"/>{hi ? "खोल रहे हैं…" : kn ? "ತೆರೆಯಲಾಗುತ್ತಿದೆ…" : "Opening…"}</> : <>{role.key === "leader" ? copy.leader : copy.member}<ArrowRight size={16}/></>}</span>
             </button>;
           })}
         </div>
