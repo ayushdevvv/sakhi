@@ -5,11 +5,11 @@ import {
   Plus, RefreshCw, Search, ShieldCheck, Sparkles, Target, TrendingUp, Users, WifiOff,
   Wallet, X, AlertTriangle, CalendarDays, Boxes, CircleHelp, Volume2, ClipboardCheck,
   WandSparkles, Siren, ChartNoAxesCombined, ShoppingBag, Activity, FileText, UsersRound, BriefcaseBusiness, Play, ClipboardList,
-  MicOff, Send, MessageCircle, Pause, LoaderCircle, Sun, Moon
+  MicOff, Send, MessageCircle, Pause, LoaderCircle
 } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 import Topbar from "./components/Topbar.jsx";
-import LandingPage, { DemoWorkspaceCards } from "./components/LandingPage.jsx";
+import LandingPage from "./components/LandingPage.jsx";
 import CreateAccountModal from "./components/CreateAccountModal.jsx";
 import AgentStudioPage from "./components/AgentStudioPage.jsx";
 import CommunityPage from "./components/CommunityPage.jsx";
@@ -21,8 +21,6 @@ import { queueMutation, flushOfflineQueue, queuedCount, rejectedMutations, remov
 import { parseAppRoute, roleForUser, workspacePath } from "./lib/routes.js";
 import { useDocumentLanguage } from "./lib/i18n.js";
 import { offlineGuideReply } from "./lib/assistant.js";
-
-const DIRECT_ROLE_ENTRY = import.meta.env.DEV && import.meta.env.VITE_WORKSPACE_ENTRY_MODE === "direct";
 
 function Button({ children, variant = "primary", size = "md", icon: Icon, onClick, disabled, type = "button" }) {
   return <button type={type} className={`btn btn-${variant} btn-${size}`} onClick={onClick} disabled={disabled}>{Icon && <Icon size={size === "sm" ? 14 : 16}/ >}{children}</button>;
@@ -42,22 +40,17 @@ function formatDate(value) { if (!value) return "Not set"; return new Date(value
 function initials(name = "Member") { return name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase(); }
 
 export default function App() {
-  const [token, setTokenState] = useState(DIRECT_ROLE_ENTRY ? null : getToken());
+  const [token, setTokenState] = useState(getToken());
   const [user, setUser] = useState(null);
   const [active, setActive] = useState("overview");
   const [language, setLanguage] = useState(() => localStorage.getItem("sakhisarthi_language") || "en");
-  const [theme, setTheme] = useState(() => localStorage.getItem("sakhisarthi_theme") === "dark" ? "dark" : "light");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [loginLoading, setLoginLoading] = useState(false);
-  const [demoLoadingRole, setDemoLoadingRole] = useState(null);
   const [checking, setChecking] = useState(true);
   const [memberMode, setMemberMode] = useState(false);
   const [workspaceStarted, setWorkspaceStarted] = useState(false);
-  const [enteringRole, setEnteringRole] = useState(null);
-  const [joinError, setJoinError] = useState("");
-  const [workspaceError, setWorkspaceError] = useState(null);
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [accountInitialRole, setAccountInitialRole] = useState("leader");
 
@@ -78,14 +71,6 @@ export default function App() {
   };
   useDocumentLanguage(language);
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-    localStorage.setItem("sakhisarthi_theme", theme);
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute("content", theme === "dark" ? "#101a15" : "#f5f8f6");
-  }, [theme]);
-
   const login = async (email, password) => {
     setLoginLoading(true);
     try {
@@ -103,26 +88,6 @@ export default function App() {
     finally { setLoginLoading(false); }
   };
 
-  const loginDemo = async role => {
-    const allowedRoles = ["leader", "member"];
-    const nextRole = allowedRoles.includes(role) ? role : "leader";
-    setDemoLoadingRole(nextRole);
-    try {
-      const result = await api("/auth/demo-login", { method: "POST", body: JSON.stringify({ role: nextRole }) });
-      setToken(result.access_token);
-      setTokenState(result.access_token);
-      setUser(result.user);
-      setLanguage(result.user.preferred_language || "en");
-      localStorage.setItem("sakhisarthi_language", result.user.preferred_language || "en");
-      setMemberMode(result.user.role === "member");
-      setWorkspaceStarted(true);
-      setActive(result.user.role === "member" ? "member" : "overview");
-      window.history.pushState({}, "", workspacePath(result.user.role));
-      notify(`Sample ${nextRole} workspace opened. You are viewing synthetic demo data.`, "success");
-    } catch (error) {
-      notify(error.message || "Sample workspace is not enabled on this deployment yet.", "error");
-    } finally { setDemoLoadingRole(null); }
-  };
 
   const registered = result => {
     setToken(result.access_token);
@@ -138,43 +103,10 @@ export default function App() {
     notify("Your SakhiSarthi account is ready. Welcome to your workspace.", "success");
   };
 
-  const enterWorkspace = async role => {
+  const enterWorkspace = role => {
     const allowedRoles = ["leader", "member"];
-    const nextRole = allowedRoles.includes(role) ? role : "leader";
-    setJoinError("");
-
-    // Production always uses account creation; direct role entry is limited to
-    // local development previews.
-    if (!DIRECT_ROLE_ENTRY) {
-      setAccountInitialRole(nextRole);
-      setCreateAccountOpen(true);
-      return;
-    }
-
-    setEnteringRole(nextRole);
-    setWorkspaceError(null);
-    setJoinError("");
-    // Move to the requested workspace immediately. If the API is unavailable,
-    // show a recoverable connection screen at this URL instead of silently
-    // leaving the visitor on the landing page.
-    const nextPath = workspacePath(nextRole);
-    if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
-    try {
-      const actor = await api(`/workspace/session?role=${encodeURIComponent(nextRole)}`, { workspaceRole: nextRole, timeoutMs: 12000 });
-      localStorage.setItem("sakhisarthi_workspace_role", nextRole);
-      setUser(actor);
-      setLanguage(actor.preferred_language || localStorage.getItem("sakhisarthi_language") || "en");
-      localStorage.setItem("sakhisarthi_language", actor.preferred_language || "en");
-      setMemberMode(actor.role === "member");
-      setActive(actor.role === "member" ? "member" : "overview");
-      setWorkspaceStarted(true);
-      setWorkspaceError(null);
-    } catch (error) {
-      localStorage.removeItem("sakhisarthi_workspace_role");
-      setUser(null);
-      setWorkspaceStarted(false);
-      setWorkspaceError({ role: nextRole, message: error.message || "The workspace service could not be reached." });
-    } finally { setEnteringRole(null); }
+    setAccountInitialRole(allowedRoles.includes(role) ? role : "leader");
+    setCreateAccountOpen(true);
   };
 
   const navigateSection = section => {
@@ -192,10 +124,7 @@ export default function App() {
     setMemberMode(false);
     setWorkspaceStarted(false);
     setActive("overview");
-    setJoinError("");
-    setWorkspaceError(null);
     setCreateAccountOpen(false);
-    localStorage.removeItem("sakhisarthi_workspace_role");
     window.history.pushState({}, "", "/");
   };
 
@@ -203,44 +132,12 @@ export default function App() {
     let cancelled = false;
     const initialise = async () => {
       setChecking(true);
-      if (DIRECT_ROLE_ENTRY) {
-        clearToken();
-        const route = parseAppRoute(window.location.pathname);
-        // The public root is always the landing page. A workspace is restored
-        // only when its explicit URL is opened or refreshed.
-        const savedRole = route.kind === "workspace" ? route.role : null;
-        if (!savedRole) {
-          if (!cancelled) setChecking(false);
-          return;
-        }
-        try {
-          const actor = await api(`/workspace/session?role=${encodeURIComponent(savedRole)}`, { workspaceRole: savedRole, timeoutMs: 12000 });
-          if (cancelled) return;
-          // Restore the role header used by subsequent read-only public workspace
-          // API requests. The session endpoint itself is not an auth token.
-          localStorage.setItem("sakhisarthi_workspace_role", savedRole);
-          setUser(actor);
-          setLanguage(actor.preferred_language || localStorage.getItem("sakhisarthi_language") || "en");
-      localStorage.setItem("sakhisarthi_language", actor.preferred_language || "en");
-          setMemberMode(actor.role === "member");
-          setActive(actor.role === "member" ? "member" : (route.kind === "workspace" ? route.section : "overview"));
-          setWorkspaceStarted(true);
-          if (route.kind !== "workspace") window.history.replaceState({}, "", workspacePath(savedRole));
-        } catch (error) {
-          localStorage.removeItem("sakhisarthi_workspace_role");
-          setUser(null);
-          setWorkspaceStarted(false);
-          setWorkspaceError({ role: savedRole, message: error.message || "The workspace service could not be reached." });
-        } finally {
-          if (!cancelled) setChecking(false);
-        }
-        return;
-      }
       if (!token) {
         if (!cancelled) setChecking(false);
         return;
       }
-      api("/auth/me").then(data => {
+      try {
+        const data = await api("/auth/me");
         if (cancelled) return;
         setUser(data);
         setLanguage(data.preferred_language || localStorage.getItem("sakhisarthi_language") || "en");
@@ -250,11 +147,13 @@ export default function App() {
         setActive(data.role === "member" ? "member" : (currentRoute.kind === "workspace" ? currentRoute.section : "overview"));
         setWorkspaceStarted(true);
         if (currentRoute.kind !== "workspace") window.history.replaceState({}, "", workspacePath(data.role));
-      }).catch(() => {
+      } catch {
         clearToken();
         setTokenState(null);
         setUser(null);
-      }).finally(() => { if (!cancelled) setChecking(false); });
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
     };
     initialise();
     return () => { cancelled = true; };
@@ -265,22 +164,10 @@ export default function App() {
       const route = parseAppRoute(window.location.pathname);
       if (route.kind === "workspace" && user) {
         setActive(user.role === "member" ? "member" : route.section);
-      } else if (route.kind === "workspace" && !user && DIRECT_ROLE_ENTRY) {
-        void enterWorkspace(route.role);
+      } else if (route.kind === "workspace" && !user) {
+        window.history.replaceState({}, "", "/signin");
       } else if (route.kind === "not-found") {
-        window.history.replaceState({}, "", "/");
-      }
-      if (route.kind === "landing" && DIRECT_ROLE_ENTRY) {
-        setWorkspaceError(null);
-        setJoinError("");
-      }
-      if (route.kind === "landing" && DIRECT_ROLE_ENTRY && user) {
-        clearToken();
-        setTokenState(null);
-        setUser(null);
-        setMemberMode(false);
-        setWorkspaceStarted(false);
-        localStorage.removeItem("sakhisarthi_workspace_role");
+        window.history.replaceState({}, "", user ? workspacePath(roleForUser(user)) : "/");
       }
     };
     window.addEventListener("popstate", onPopState);
@@ -290,9 +177,9 @@ export default function App() {
   useEffect(() => {
     const onOnline = async () => {
       setOnline(true);
-      if ((getToken() || DIRECT_ROLE_ENTRY) && user?.id) {
+      if (getToken() && user?.id) {
         try {
-          const result = await flushOfflineQueue(user?.id, user?.role);
+          const result = await flushOfflineQueue(user?.id);
           if (result.sent) notify(`${result.sent} offline update(s) synchronised.`, "success");
           if (result.rejected) notify(`${result.rejected} offline update(s) need review. They were kept on this device.`, "error");
           window.dispatchEvent(new Event("sakhisarthi-sync-complete"));
@@ -306,10 +193,6 @@ export default function App() {
   }, [notify, user?.id, user?.role]);
 
   const switchMemberMode = async () => {
-    if (DIRECT_ROLE_ENTRY && user) {
-      await enterWorkspace(user.role === "member" ? "leader" : "member");
-      return;
-    }
     setAccountInitialRole(user?.role === "member" ? "leader" : "member");
     setCreateAccountOpen(true);
   };
@@ -320,38 +203,27 @@ export default function App() {
   };
   let content;
 
-  if (checking || enteringRole) {
+  if (checking) {
     content = <div className="boot-screen"><div className="brand-mark"><HeartHandshake/></div><strong>Preparing your workspace</strong><span>Connecting to SakhiSarthi services…</span></div>;
-  } else if (workspaceError) {
-    content = <WorkspaceConnectionScreen
-      role={workspaceError.role}
-      error={workspaceError.message}
-      onRetry={() => enterWorkspace(workspaceError.role)}
-      onBack={() => switchWorkspace()}
-      retrying={Boolean(enteringRole)}
-    />;
-  } else if ((!DIRECT_ROLE_ENTRY && !token) || !user) {
-    // Public workspace sessions intentionally have no bearer token. Once the
-    // role session resolves, render its workspace instead of falling back to
-    // the landing page solely because token is null.
+  } else if (!token || !user) {
     const currentRoute = parseAppRoute(window.location.pathname);
     const isInvitation = new URLSearchParams(window.location.search).has("invite");
-    if (currentRoute.kind === "signin" || isInvitation) {
-      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify} onCreateAccount={createAccountButton} onDemoLogin={loginDemo} demoLoadingRole={demoLoadingRole} theme={theme} setTheme={setTheme}/>;
+    if (currentRoute.kind === "signin" || currentRoute.kind === "workspace" || isInvitation) {
+      content = <LoginScreen onLogin={login} loading={loginLoading} notify={notify} onCreateAccount={createAccountButton}/>;
     } else {
-      content = <LandingPage onJoin={enterWorkspace} loadingRole={enteringRole} error={joinError} directEntry={DIRECT_ROLE_ENTRY} language={language} setLanguage={changeLanguage} theme={theme} setTheme={setTheme} onDemoLogin={loginDemo} demoLoadingRole={demoLoadingRole}/>;
+      content = <LandingPage onJoin={enterWorkspace} language={language} setLanguage={changeLanguage}/>;
     }
   } else if (user?.role === "buyer") {
-    content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} theme={theme} setTheme={setTheme}/>;
+    content = <BuyerPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
   } else if (user?.role === "federation_admin") {
-    content = <FederationPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify} theme={theme} setTheme={setTheme}/>;
+    content = <FederationPortal user={user} onSwitchWorkspace={switchWorkspace} onCreateAccount={createAccountButton} notify={notify}/>;
     } else if (memberMode || user?.role === "member") {
-    content = <MemberPortal user={user} language={language} setLanguage={changeLanguage} onLeaderMode={switchMemberMode} onSwitchWorkspace={switchWorkspace} notify={notify} online={online} theme={theme} setTheme={setTheme}/>;
+    content = <MemberPortal user={user} language={language} setLanguage={changeLanguage} onLeaderMode={switchMemberMode} onSwitchWorkspace={switchWorkspace} notify={notify} online={online}/>;
   } else {
     content = <div className="app-shell">
       <Sidebar active={active} onNavigate={navigateSection} user={user} onSwitchWorkspace={switchWorkspace} mobileOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)}/>
       <main className="main-shell">
-        <Topbar user={user} language={language} setLanguage={changeLanguage} online={online} onSignOut={switchWorkspace} onMenuToggle={() => setMobileNavOpen(true)} active={active} theme={theme} setTheme={setTheme}/>
+        <Topbar user={user} language={language} setLanguage={changeLanguage} online={online} onSignOut={switchWorkspace} onMenuToggle={() => setMobileNavOpen(true)} active={active}/>
         <div className="page-content">
           {active === "overview" && <Dashboard onNavigate={navigateSection} notify={notify} user={user} language={language}/>}
           {active === "orders" && <OrdersPage notify={notify}/>}
@@ -363,7 +235,7 @@ export default function App() {
           {active === "suppliers" && <SuppliersPage notify={notify}/>}
           {active === "quality" && <QualityPage notify={notify}/>}
           {active === "earnings" && <EarningsPage notify={notify} user={user}/>}
-          {active === "community" && <CommunityPage user={user} notify={notify} onBack={() => navigateSection("overview")} theme={theme}/>}
+          {active === "community" && <CommunityPage user={user} notify={notify} onBack={() => navigateSection("overview")}/>}
           {active === "reports" && <ReportsPage notify={notify}/>}
           {active === "intelligence" && <AgentStudioPage notify={notify}/>}
           {active === "order-intelligence" && <AgentStudioPage notify={notify} initialWorkflow="order_intake"/>}
@@ -578,22 +450,7 @@ function SakhiGuide({ user, language, online, notify }) {
   </>;
 }
 
-function WorkspaceConnectionScreen({ role, error, onRetry, onBack, retrying }) {
-  const roleNames = { leader: "Group leader", member: "Group member", buyer: "Buyer", federation: "Federation" };
-  return <main className="workspace-connection-page">
-    <div className="workspace-connection-brand"><span className="landing-brand-mark"><span>SS</span></span><strong>SakhiSarthi</strong></div>
-    <section className="workspace-connection-card">
-      <div className="connection-icon"><WifiOff size={23}/></div>
-      <div className="landing-eyebrow">{roleNames[role] || "SakhiSarthi"}</div>
-      <h1>We could not open your workspace.</h1>
-      <p className="connection-lede">Your account is safe. The workspace is not responding right now. Check your internet connection and try again.</p>
-      <div className="connection-diagnostic"><strong>What you can do</strong><p>Your saved information remains safe. Check your connection and try again.</p><ul><li>Check that your phone or computer is connected to the internet.</li><li>Try again in a moment.</li><li>Ask your group coordinator for help if the problem continues.</li></ul></div>
-      <div className="connection-actions"><button className="landing-primary-button" type="button" onClick={onRetry} disabled={retrying}>{retrying ? "Connecting…" : "Try again"}<ArrowRight size={17}/></button><button className="connection-back-button" type="button" onClick={onBack}>Back to SakhiSarthi</button></div>
-    </section>
-  </main>;
-}
-
-function LoginScreen({ onLogin, loading, notify, onCreateAccount, onDemoLogin, demoLoadingRole, theme = "light", setTheme }) {
+function LoginScreen({ onLogin, loading, notify, onCreateAccount }) {
   const inviteToken = new URLSearchParams(window.location.search).get("invite");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -614,9 +471,8 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount, onDemoLogin, d
     finally { setInviteLoading(false); }
   };
   return <div className="login-page">
-    <button type="button" className="theme-toggle-button login-theme-toggle" onClick={() => setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>{theme === "dark" ? <Sun size={17}/> : <Moon size={17}/>}<span>{theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
     <div className="login-visual"><div className="login-visual-top"><div className="brand-mark"><HeartHandshake size={22}/></div><span>SAKHISARTHI</span></div>
-      <div className="login-copy"><div className="eyebrow eyebrow-light">COLLECTIVE WORK. FAIR EARNINGS.</div><h1>One order.<br/><em>Every contribution</em><br/>accounted for.</h1><p>The operating system for women led collective enterprises. Coordinate production, protect trust and make every earning explainable.</p><div className="login-feature-list"><span><Check size={15}/> Fair work allocation</span><span><Check size={15}/> Stage wise quality</span><span><Check size={15}/> Transparent earnings</span></div></div>
+      <div className="login-copy"><div className="eyebrow eyebrow-light">COLLECTIVE WORK. FAIR EARNINGS.</div><h1>One order.<br/><em>Every contribution</em><br/>accounted for.</h1><p>A shared workspace for women-led collective enterprises. Coordinate production, protect trust and make every earning explainable.</p><div className="login-feature-list"><span><Check size={15}/> Fair work allocation</span><span><Check size={15}/> Stage wise quality</span><span><Check size={15}/> Transparent earnings</span></div></div>
       <div className="login-visual-bottom"><span>VOICE FIRST · MULTILINGUAL · OFFLINE READY</span><span>BUILT FOR SHG ENTERPRISES</span></div>
     </div>
     <div className="login-panel"><div className="login-form-wrap">
@@ -625,7 +481,7 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount, onDemoLogin, d
         <p className="small-note">This one time invitation expires after three days. Do not forward the link.</p>
       </> : <><div className="login-form-top"><div className="eyebrow">WELCOME</div><h2>Sign in to SakhiSarthi</h2><p>Access your group's production workspace.</p></div>
         <form onSubmit={e=>{e.preventDefault();onLogin(email,password);}} className="form-stack"><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><Button type="submit" disabled={loading}>{loading ? <><span className="button-spinner"/> Signing in…</> : <>Continue to workspace<ArrowRight size={16}/></>}</Button></form>
-        <p className="login-signup-prompt">New to SakhiSarthi? <button type="button" onClick={onCreateAccount}>Create an account</button></p><DemoWorkspaceCards onEnter={onDemoLogin} loadingRole={demoLoadingRole}/>
+        <p className="login-signup-prompt">New to SakhiSarthi? <button type="button" onClick={onCreateAccount}>Create an account</button></p>
       </>}
     </div></div>
   </div>;
@@ -1141,7 +997,7 @@ const MEMBER_COPY = {
   kn: { workspace:"ನಿಮ್ಮ ಕಾರ್ಯಕ್ಷೇತ್ರ", connected:"ಸಂಪರ್ಕದಲ್ಲಿದೆ", offline:"ಆಫ್‌ಲೈನ್", greeting:"ನಮಸ್ಕಾರ", subtitle:"ಇಂದಿನ ನಿಮ್ಮ ಕೆಲಸದ ವಿವರ ಇಲ್ಲಿದೆ.", community:"ಸಮುದಾಯ", signout:"ಸೈನ್ ಔಟ್", assignment:"ಇಂದಿನ ಕೆಲಸ", loadingAssignments:"ಕೆಲಸ ಲೋಡ್ ಆಗುತ್ತಿದೆ…", noTask:"ಸಕ್ರಿಯ ಕೆಲಸವಿಲ್ಲ", completed:"ಪೂರ್ಣಗೊಂಡಿದೆ", remaining:"ಬಾಕಿ ಇದೆ", accept:"ಈ ಕೆಲಸವನ್ನು ಸ್ವೀಕರಿಸಿ", waitingLeader:"ನೀವು ಸ್ವೀಕರಿಸಿದ್ದೀರಿ. ಗುಂಪಿನ ನಾಯಕಿಯ ಅನುಮೋದನೆ ಬಾಕಿಯಿದೆ.", update:"ನನ್ನ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ", earnings:"ನಿಮ್ಮ ಅನುಮೋದಿತ ಆದಾಯ", paid:"ಪಾವತಿಸಲಾಗಿದೆ", pending:"ಬಾಕಿ", listen:"ನನ್ನ ಆದಾಯವನ್ನು ಕೇಳಿ", statement:"ಆದಾಯದ ವಿವರ ಕೇಳಿ", myWork:"ನನ್ನ ಕೆಲಸ", assignments:"ಕೆಲಸ ಮತ್ತು ಒಪ್ಪಿದ ದರಗಳು", private:"ಖಾಸಗಿ ದಾಖಲೆ", noWork:"ಇನ್ನೂ ಕೆಲಸ ದಾಖಲಾಗಿಲ್ಲ", noWorkText:"ನಿಮ್ಮ ಗುಂಪಿಗೆ ಸೇರಲು ಈ ಇಮೇಲ್‌ಗೆ ಆಹ್ವಾನ ಕಳುಹಿಸಲು ನಾಯಕಿಗೆ ತಿಳಿಸಿ. ಆಹ್ವಾನ ಸ್ವೀಕರಿಸಿದ ನಂತರ ಕೆಲಸ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", availability:"ಇಂದಿನ ಲಭ್ಯತೆ", available:"ಇಂದು ಲಭ್ಯವಿದೆ", unavailable:"ಇಂದು ಲಭ್ಯವಿಲ್ಲ", capacityNotSet:"ಗುಂಪು ಇನ್ನೂ ಸಾಮರ್ಥ್ಯವನ್ನು ಹೊಂದಿಸಿಲ್ಲ", markAvailable:"ಲಭ್ಯವಿದೆ ಎಂದು ಗುರುತಿಸಿ", markUnavailable:"ಲಭ್ಯವಿಲ್ಲ ಎಂದು ಗುರುತಿಸಿ", help:"ಕೆಲಸದಲ್ಲಿ ಸಹಾಯ ಬೇಕೇ?", helpText:"ಸಾಮಗ್ರಿ ಕಡಿಮೆ ಇದ್ದರೆ ಅಥವಾ ವಿಳಂಬವಾಗುವ ಸಾಧ್ಯತೆ ಇದ್ದರೆ ಗುಂಪಿನ ನಾಯಕಿಗೆ ತಿಳಿಸಿ.", progressTitle:"ನನ್ನ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ", completedSoFar:"ಇದುವರೆಗೆ ಪೂರ್ಣ", of:"ರಲ್ಲಿ", note:"ಟಿಪ್ಪಣಿ ಅಥವಾ ಅಡಚಣೆ", speak:"ಮಾತನಾಡಿ ದಾಖಲಿಸಿ", cancel:"ರದ್ದುಮಾಡಿ", save:"ಪ್ರಗತಿಯನ್ನು ಉಳಿಸಿ" }
 };
 
-function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, onCreateAccount, onCommunity, notify, online, theme = "light", setTheme }) {
+function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, onCreateAccount, onCommunity, notify, online }) {
   const copy=MEMBER_COPY[language]||MEMBER_COPY.en;
   const [tasks,setTasks]=useState([]);const [earnings,setEarnings]=useState(null);const [selected,setSelected]=useState(null);const [qty,setQty]=useState("");const [note,setNote]=useState("");const [showProgress,setShowProgress]=useState(false);const [pendingSync,setPendingSync]=useState(0);const [rejectedSync,setRejectedSync]=useState([]);const [loading,setLoading]=useState(true);const [availableToday,setAvailableToday]=useState(null);const [availabilityProfile,setAvailabilityProfile]=useState(null);const [capacityDraft,setCapacityDraft]=useState("8");const [hoursDraft,setHoursDraft]=useState("4");const [savingAvailability,setSavingAvailability]=useState(false);const [voiceRecording,setVoiceRecording]=useState(false);const [voiceTranscribing,setVoiceTranscribing]=useState(false);const memberAudioRef=useRef(null);
   const refresh=()=>{setLoading(true);if(!navigator.onLine){return Promise.all([getCachedMemberTasks(user.id),queuedCount(user.id),rejectedMutations(user.id)]).then(([cached,q,r])=>{setTasks(cached?.tasks||[]);setEarnings(null);setPendingSync(q);setRejectedSync(r);if(!cached)notify("No offline task snapshot is saved on this device yet. Connect once to sync your assignments.","info");}).finally(()=>setLoading(false));}return Promise.allSettled([api("/tasks/mine"),api("/earnings"),queuedCount(user.id),rejectedMutations(user.id)]).then(async results=>{const [taskResult,earningResult,queueResult,rejectedResult]=results;if(taskResult.status==="fulfilled"){setTasks(taskResult.value);void cacheMemberTasks(user.id,taskResult.value);}else{const cached=await getCachedMemberTasks(user.id);if(cached)setTasks(cached.tasks||[]);else notify(taskResult.reason?.message||"Your assignments could not be loaded.","error");}if(earningResult.status==="fulfilled")setEarnings(earningResult.value);else{setEarnings(null);notify(earningResult.reason?.message||"Earnings need a live connection.","info");}setPendingSync(queueResult.status==="fulfilled"?queueResult.value:0);setRejectedSync(rejectedResult.status==="fulfilled"?rejectedResult.value:[]);}).finally(()=>setLoading(false));};
@@ -1206,8 +1062,8 @@ function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorks
   };
   const speak=async()=>{if(!earnings)return;if(language==="kn"){notify("Kannada earnings are available as text. Voice playback is available in Hindi and English.","info");return;}const earned=Math.round((earnings.total_earned_paise||0)/100);const pending=Math.round((earnings.pending_paise||0)/100);const text=language==="hi"?`आपकी कुल स्वीकृत कमाई ${earned} रुपये है। बाकी भुगतान ${pending} रुपये है।`:`Your total approved earnings are ${earned} rupees. Pending payout is ${pending} rupees.`;try{await playAwsSpeech(text,language==="hi"?"hi-IN":"en-IN");}catch{notify("Spoken earnings are unavailable right now. Your earnings statement is still available as text.","info");}};
   useEffect(()=>()=>{try{memberAudioRef.current?.stop();memberAudioRef.current?.stream?.getTracks().forEach(track=>track.stop());}catch{/* already stopped */}},[]);
-  if (memberSection === "community") return <CommunityPage user={user} notify={notify} onBack={() => setMemberSection("home")} theme={theme}/>;
-  return <div className="member-portal" data-theme={theme}><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong><small>MEMBER WORKSPACE</small></div><div className="member-top-actions"><button type="button" className="theme-toggle-button" onClick={()=>setTheme?.(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Light mode" : "Dark mode"}>{theme === "dark" ? <Sun size={18}/> : <Moon size={18}/>}<span>{theme === "dark" ? "Light" : "Dark"}</span></button><label className="member-language-control"><Languages size={15}/><select value={language} onChange={e=>updateLanguage(e.target.value)} aria-label="Choose language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><ChevronDown size={13}/></label><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar" aria-label={user.full_name}>{initials(user.full_name)}</button></div></header>
+  if (memberSection === "community") return <CommunityPage user={user} notify={notify} onBack={() => setMemberSection("home")}/>;
+  return <div className="member-portal"><header className="member-top"><div className="member-brand"><div className="brand-mark"><span>SS</span></div><strong>SakhiSarthi</strong><small>MEMBER WORKSPACE</small></div><div className="member-top-actions"><label className="member-language-control"><Languages size={15}/><select value={language} onChange={e=>updateLanguage(e.target.value)} aria-label="Choose language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="kn">ಕನ್ನಡ</option></select><ChevronDown size={13}/></label><button className="member-switch-workspace" onClick={onSwitchWorkspace}>{copy.signout}</button><button className="avatar" aria-label={user.full_name}>{initials(user.full_name)}</button></div></header>
     <div className="member-workspace-layout">
       <aside className="member-primary-nav" aria-label="Member workspace navigation">
         <div className="member-nav-label">MY WORKSPACE</div>

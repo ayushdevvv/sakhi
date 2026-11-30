@@ -19,25 +19,6 @@
   font-family: 'Manrope', 'Noto Sans Devanagari', 'Noto Sans Kannada', 'DM Sans', Inter, system-ui, sans-serif;
 }
 
-:root[data-theme="dark"] {
-  --ui-bg: #111a15;
-  --ui-surface: #1a2720;
-  --ui-surface-soft: #202f27;
-  --ui-surface-muted: #26362d;
-  --ui-line: #34463b;
-  --ui-line-strong: #465d4e;
-  --ui-text: #eff7f1;
-  --ui-text-soft: #c4d6ca;
-  --ui-muted: #a4b8aa;
-  --ui-subtle: #82988a;
-  --ui-accent: #67c797;
-  --ui-accent-strong: #8cddb0;
-  --ui-accent-soft: #213d2d;
-  --ui-shadow: 0 12px 34px rgba(0, 0, 0, .2);
-  --ui-shadow-hover: 0 18px 40px rgba(0, 0, 0, .3);
-  color-scheme: dark;
-}
-
 html, body, #root { min-height: 100%; background: var(--ui-bg); }
 body { color: var(--ui-text); font-size: 14px; line-height: 1.6; }
 button, input, select, textarea { font-family: inherit; }
@@ -140,24 +121,6 @@ button:disabled, .btn:disabled { opacity: .55; cursor: not-allowed; transform: n
 .text-link { color: var(--ui-accent-strong); font-size: 12.5px; font-weight: 850; }
 
 /* Theme and language controls */
-.theme-toggle-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 13px;
-  border: 1px solid var(--ui-line);
-  border-radius: 12px;
-  color: var(--ui-text-soft);
-  background: var(--ui-surface);
-  font-size: 12px;
-  font-weight: 850;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.theme-toggle-button svg { color: var(--ui-accent); }
-.theme-toggle-button:hover { border-color: var(--ui-line-strong); background: var(--ui-surface-soft); }
 .language-select {
   display: inline-flex;
   align-items: center;
@@ -331,121 +294,6 @@ tbody tr:hover td { background: var(--ui-surface-soft); }
 .app-shell, .main-shell, .page-content, .member-portal, .role-portal-shell { max-width: 100%; }
 
 /* Dark theme: keep every surface and form legible instead of inverting only the page. */
-:root[data-theme="dark"] body,
-:root[data-theme="dark"] #root,
-:root[data-theme="dark"] .app-shell,
-:root[data-theme="dark"] .main-shell,
-:root[data-theme="dark"] .page-content,
-:root[data-theme="dark"] .member-portal,
-:root[data-theme="dark"] .role-portal-shell { color: var(--ui-text); background: var(--ui-bg); }
-:root[data-theme="dark"] .topbar,
-:root[data-theme="dark"] .panel,
-:root[data-theme="dark"] .stat-card,
-:root[data-theme="dark"] .agent-principle,
-:root[data-theme="dark"] .agent-output-card,
-:root[data-theme="dark"] .agent-trace-step,
-:root[data-theme="dark"] .agent-run-panel,
-:root[data-theme="dark"] .agent-roster-panel,
-:root[data-theme="dark"] .agent-result-panel,
-:root[data-theme="dark"] .agent-history-panel,
-:root[data-theme="dark"] .agent-example-table-wrap,
-:root[data-theme="dark"] .agent-example-callout,
-:root[data-theme="dark"] .modal,
-:root[data-theme="dark"] .role-portal-header,
-:root[data-theme="dark"] .role-portal-panel,
-:root[data-theme="dark"] .role-summary-tile,
-:root[data-theme="dark"] .member-top,
-:root[data-theme="dark"] .member-card,
-:root[data-theme="dark"] .member-work-list,
-:root[data-theme="dark"] .member-availability-control,
-:root[data-theme="dark"] .member-availability-setup,
-:root[data-theme="dark"] .community-panel,
-:root[data-theme="dark"] .community-card,
-:root[data-theme="dark"] .supplier-register-card,
-:root[data-theme="dark"] .orders-panel { border-color: var(--ui-line) !important; background: var(--ui-surface) !important; box-shadow: var(--ui-shadow); }
-:root[data-theme="dark"] .panel-head,
-:root[data-theme="dark"] .modal-head,
-:root[data-theme="dark"] .app-footer { border-color: var(--ui-line) !important; }
-:root[data-theme="dark"] .page-heading h1,
-:root[data-theme="dark"] .panel-head h2,
-:root[data-theme="dark"] .stat-value,
-:root[data-theme="dark"] .agent-principle strong,
-:root[data-theme="dark"] .agent-roster-row strong,
-:root[data-theme="dark"] .agent-example-metric strong,
-:root[data-theme="dark"] .agent-example-subhead strong,
-:root[data-theme="dark"] .agent-example-callout > strong,
-:root[data-theme="dark"] .modal-head h2,
-:root[data-theme="dark"] .profile-chip strong,
-:root[data-theme="dark"] .topbar-context strong,
-:root[data-theme="dark"] .role-panel-heading h2,
-:root[data-theme="dark"] .member-body h1 { color: var(--ui-text) !important; }
-:root[data-theme="dark"] .page-heading p,
-:root[data-theme="dark"] .panel-head p,
-:root[data-theme="dark"] .stat-label,
-:root[data-theme="dark"] .stat-note,
-:root[data-theme="dark"] .agent-principle span,
-:root[data-theme="dark"] .agent-roster-row span,
-:root[data-theme="dark"] .agent-roster-row small,
-:root[data-theme="dark"] .agent-example-metric small,
-:root[data-theme="dark"] .agent-example-metric em,
-:root[data-theme="dark"] .agent-example-cost-row,
-:root[data-theme="dark"] .agent-example-callout p,
-:root[data-theme="dark"] .agent-example-subhead span,
-:root[data-theme="dark"] .modal-head p,
-:root[data-theme="dark"] .profile-chip small,
-:root[data-theme="dark"] .topbar-context small,
-:root[data-theme="dark"] .role-panel-heading p,
-:root[data-theme="dark"] .member-subtitle { color: var(--ui-muted) !important; }
-:root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
-:root[data-theme="dark"] select,
-:root[data-theme="dark"] textarea,
-:root[data-theme="dark"] .filter-search,
-:root[data-theme="dark"] .language-select,
-:root[data-theme="dark"] .landing-language { border-color: var(--ui-line-strong) !important; color: var(--ui-text) !important; background: var(--ui-surface-soft) !important; }
-:root[data-theme="dark"] select option { color: #eff7f1; background: #1a2720; }
-:root[data-theme="dark"] input::placeholder,
-:root[data-theme="dark"] textarea::placeholder { color: #8fa597 !important; }
-:root[data-theme="dark"] .theme-toggle-button,
-:root[data-theme="dark"] .icon-button,
-:root[data-theme="dark"] .btn-secondary { border-color: var(--ui-line-strong) !important; color: var(--ui-text-soft) !important; background: var(--ui-surface-soft) !important; }
-:root[data-theme="dark"] .btn-primary,
-:root[data-theme="dark"] .btn-dark { color: #082417 !important; border-color: #7bd7a5 !important; background: linear-gradient(135deg, #8be1b2, #62c794) !important; box-shadow: 0 8px 20px rgba(35, 169, 105, .15) !important; }
-:root[data-theme="dark"] .btn-primary:hover,
-:root[data-theme="dark"] .btn-dark:hover { color: #062014 !important; background: linear-gradient(135deg, #a1ebc2, #79d6a3) !important; }
-:root[data-theme="dark"] .agent-form-hint,
-:root[data-theme="dark"] .agent-governance-note,
-:root[data-theme="dark"] .notice,
-:root[data-theme="dark"] .role-portal-footnote { color: #b9dec7 !important; border-color: #3d604c !important; background: #20382a !important; }
-:root[data-theme="dark"] .agent-example-metric,
-:root[data-theme="dark"] .agent-example-callout,
-:root[data-theme="dark"] .agent-example-metric-accent { border-color: var(--ui-line) !important; background: var(--ui-surface-soft) !important; }
-:root[data-theme="dark"] .agent-example-metric-accent strong { color: #8be1b2 !important; }
-:root[data-theme="dark"] .agent-example-comparison,
-:root[data-theme="dark"] .agent-example-cost-row,
-:root[data-theme="dark"] .agent-example-footnote { border-color: var(--ui-line) !important; }
-:root[data-theme="dark"] .agent-example-cost-row strong,
-:root[data-theme="dark"] .agent-example-comparison strong { color: var(--ui-text) !important; }
-:root[data-theme="dark"] th { color: var(--ui-muted); background: var(--ui-surface-soft); }
-:root[data-theme="dark"] td { color: var(--ui-text-soft); border-color: var(--ui-line); }
-:root[data-theme="dark"] td strong { color: var(--ui-text); }
-:root[data-theme="dark"] tbody tr:hover td { background: var(--ui-surface-soft); }
-:root[data-theme="dark"] .landing-nav,
-:root[data-theme="dark"] .landing-section,
-:root[data-theme="dark"] .landing-join-section,
-:root[data-theme="dark"] .role-portal-content { color: var(--ui-text); background: var(--ui-bg); }
-:root[data-theme="dark"] .landing-language select { color: var(--ui-text) !important; }
-:root[data-theme="dark"] .member-availability-setup p,
-:root[data-theme="dark"] .member-availability-control small,
-:root[data-theme="dark"] .member-task-row small { color: var(--ui-muted); }
-:root[data-theme="dark"] .member-top { border-color: var(--ui-line); }
-:root[data-theme="dark"] .member-top-actions select { color: var(--ui-text); background: var(--ui-surface-soft); }
-:root[data-theme="dark"] .role-table th,
-:root[data-theme="dark"] .role-table td { border-color: var(--ui-line); }
-:root[data-theme="dark"] .toast { color: var(--ui-text); border-color: var(--ui-line); background: var(--ui-surface); }
-:root[data-theme="dark"] .empty-state strong,
-:root[data-theme="dark"] .agent-empty-state strong { color: var(--ui-text); }
-:root[data-theme="dark"] .empty-state span,
-:root[data-theme="dark"] .agent-empty-state span { color: var(--ui-muted); }
 
 @keyframes ss-ui-spin { to { transform: rotate(360deg); } }
 @keyframes ss-ui-shimmer { to { background-position: -200% 0; } }
@@ -475,8 +323,6 @@ tbody tr:hover td { background: var(--ui-surface-soft); }
   .topbar-context strong { font-size: 13px; }
   .topbar-actions { gap: 5px; }
   .connection-pill { min-width: 34px; width: 34px; min-height: 34px; justify-content: center; padding: 0; }
-  .connection-pill span, .profile-chip > span:nth-child(2), .language-select-label, .theme-toggle-button span { display: none; }
-  .theme-toggle-button { width: 37px; min-height: 37px; padding: 0; }
   .language-select { width: auto; min-width: 85px; min-height: 37px; height: 37px; justify-content: center; padding: 0 8px; gap: 5px; }
   .language-select select { width: auto !important; min-width: 62px; padding: 0 12px 0 0; color: var(--ui-text) !important; font-size: 11px !important; }
   .profile-chip { padding: 1px; }
@@ -524,8 +370,6 @@ tbody tr:hover td { background: var(--ui-surface-soft); }
   .role-switch-workspace { min-height: 38px; padding-inline: 10px; font-size: 11px; }
   .member-top { padding-inline: 13px; }
   .member-top-actions { gap: 6px; }
-  .member-top-actions .theme-toggle-button { min-width: 37px; }
-  .member-top-actions .theme-toggle-button span { display: none; }
   .member-top-actions select { width: auto !important; min-width: 76px; min-height: 37px; padding: 0 8px; font-size: 10px; }
   .app-footer { padding: 13px 14px; align-items: flex-start; flex-direction: column; }
   table { min-width: 620px; }
@@ -543,449 +387,24 @@ tbody tr:hover td { background: var(--ui-surface-soft); }
 }
 
 /* Additional dark-mode coverage for page-specific cards and copy. */
-:root[data-theme="dark"] .panel strong,
-:root[data-theme="dark"] .stat-card strong,
-:root[data-theme="dark"] .member-card strong,
-:root[data-theme="dark"] .member-work-list strong,
-:root[data-theme="dark"] .role-portal-panel strong,
-:root[data-theme="dark"] .role-summary-tile strong,
-:root[data-theme="dark"] .community-panel strong,
-:root[data-theme="dark"] .community-card strong { color: var(--ui-text) !important; }
-:root[data-theme="dark"] .panel p,
-:root[data-theme="dark"] .panel small,
-:root[data-theme="dark"] .member-card p,
-:root[data-theme="dark"] .member-card small,
-:root[data-theme="dark"] .role-portal-panel p,
-:root[data-theme="dark"] .role-summary-tile small,
-:root[data-theme="dark"] .community-panel p,
-:root[data-theme="dark"] .community-card p { color: var(--ui-muted); }
-:root[data-theme="dark"] .login-page { background: var(--ui-bg); }
-:root[data-theme="dark"] .login-panel { background: var(--ui-surface) !important; }
-:root[data-theme="dark"] .login-form-top h2,
-:root[data-theme="dark"] .login-form-top p { color: var(--ui-text) !important; }
-:root[data-theme="dark"] .login-form-top p { color: var(--ui-muted) !important; }
 .login-page { position: relative; }
-.login-theme-toggle { position: absolute; z-index: 5; top: 18px; right: 20px; }
-@media (max-width: 720px) { .login-theme-toggle { top: 10px; right: 10px; min-height: 37px; } }
 
 /* Complete theme coverage for the public, member, buyer and community pages.
    These pages previously carried one-off dark colours in premium.css. */
-:root:not([data-theme="dark"]) .public-landing,
-:root:not([data-theme="dark"]) .role-portal-shell,
-:root:not([data-theme="dark"]) .member-portal,
-:root:not([data-theme="dark"]) .community-page,
-:root:not([data-theme="dark"]) .workspace-connection-page,
-:root:not([data-theme="dark"]) .login-page {
-  color: var(--ui-text);
-  background: var(--ui-bg);
-}
 
 /* Public landing */
-:root:not([data-theme="dark"]) .public-landing {
-  background: radial-gradient(ellipse at 76% 10%, rgba(73, 164, 112, .10), transparent 34%), var(--ui-bg);
-}
-:root:not([data-theme="dark"]) .landing-nav,
-:root:not([data-theme="dark"]) .role-portal-header,
-:root:not([data-theme="dark"]) .member-top,
-:root:not([data-theme="dark"]) .community-topbar {
-  color: var(--ui-text);
-  background: rgba(255,255,255,.94);
-  border-color: var(--ui-line);
-  box-shadow: 0 6px 22px rgba(24,57,40,.045);
-}
-:root:not([data-theme="dark"]) .landing-brand-copy strong,
-:root:not([data-theme="dark"]) .role-portal-header .landing-brand-copy strong,
-:root:not([data-theme="dark"]) .member-brand,
-:root:not([data-theme="dark"]) .community-brand-lockup strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .landing-brand-copy small,
-:root:not([data-theme="dark"]) .role-portal-header .landing-brand-copy small,
-:root:not([data-theme="dark"]) .community-brand-lockup small { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .landing-nav-links a,
-:root:not([data-theme="dark"]) .landing-signin-link { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .landing-nav-links a:hover,
-:root:not([data-theme="dark"]) .landing-signin-link:hover { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .landing-nav-cta,
-:root:not([data-theme="dark"]) .landing-primary-button,
-:root:not([data-theme="dark"]) .community-primary,
-:root:not([data-theme="dark"]) .role-create-account {
-  color: #fff;
-  background: linear-gradient(135deg, #218c68, #146849);
-  border: 1px solid #167653;
-  box-shadow: 0 8px 18px rgba(20,113,78,.16);
-}
-:root:not([data-theme="dark"]) .landing-nav-cta:hover,
-:root:not([data-theme="dark"]) .landing-primary-button:hover,
-:root:not([data-theme="dark"]) .community-primary:hover,
-:root:not([data-theme="dark"]) .role-create-account:hover { color: #fff; background: #116b4e; }
-:root:not([data-theme="dark"]) .landing-hero { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .landing-eyebrow { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .landing-hero h1,
-:root:not([data-theme="dark"]) .landing-section-heading h2 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .landing-hero h1 em { color: var(--ui-accent); }
-:root:not([data-theme="dark"]) .landing-lede,
-:root:not([data-theme="dark"]) .landing-section-heading p,
-:root:not([data-theme="dark"]) .landing-hero-note { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .landing-promise-list span { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .landing-promise-list svg { color: var(--ui-accent); }
-:root:not([data-theme="dark"]) .landing-photo-frame { border-color: var(--ui-line-strong); box-shadow: var(--ui-shadow-hover); }
-:root:not([data-theme="dark"]) .landing-floating-note { color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-line); box-shadow: var(--ui-shadow-hover); }
-:root:not([data-theme="dark"]) .landing-floating-note strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .landing-floating-note small,
-:root:not([data-theme="dark"]) .landing-photo-index { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .landing-join-section { border-top-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .landing-section-side-note { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .join-role-card {
-  color: var(--ui-text);
-  background: var(--ui-surface);
-  border-color: var(--ui-line);
-  box-shadow: var(--ui-shadow);
-}
-:root:not([data-theme="dark"]) .join-role-card:hover { border-color: var(--ui-line-strong); box-shadow: var(--ui-shadow-hover); }
-:root:not([data-theme="dark"]) .join-card-topline,
-:root:not([data-theme="dark"]) .join-role-description { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .join-card-topline svg,
-:root:not([data-theme="dark"]) .join-role-action { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .join-role-title { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .join-role-icon { color: var(--ui-accent-strong); background: var(--ui-accent-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .landing-trust-row { color: var(--ui-muted); border-top-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .landing-trust-row > span,
-:root:not([data-theme="dark"]) .landing-trust-row > div { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .landing-trust-row b { color: var(--ui-subtle); }
-:root:not([data-theme="dark"]) .landing-footer { color: var(--ui-muted); background: var(--ui-surface); border-top-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .landing-brand-footer .landing-brand-copy strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .landing-brand-footer .landing-brand-copy small { color: var(--ui-muted); }
 
 /* Sign-in: bright, calm form surface with a rich green welcome panel. */
-:root:not([data-theme="dark"]) .login-page { color: var(--ui-text); background: var(--ui-bg); }
-:root:not([data-theme="dark"]) .login-panel { color: var(--ui-text); background: var(--ui-surface); }
-:root:not([data-theme="dark"]) .login-form-top h2 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .login-form-top p,
-:root:not([data-theme="dark"]) .login-disclaimer,
-:root:not([data-theme="dark"]) .small-note,
-:root:not([data-theme="dark"]) .login-signup-prompt { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .login-form-wrap .form-stack label { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .login-signup-prompt button { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .login-page input,
-:root:not([data-theme="dark"]) .login-page select { color: var(--ui-text) !important; background: var(--ui-surface-soft) !important; }
-:root:not([data-theme="dark"]) .login-theme-toggle { color: var(--ui-text); }
 
 /* Buyer and federation workspaces */
-:root:not([data-theme="dark"]) .role-portal-shell { background: var(--ui-bg); }
-:root:not([data-theme="dark"]) .role-portal-header { border-bottom: 1px solid var(--ui-line); }
-:root:not([data-theme="dark"]) .role-header-center span { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .role-header-center small { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .role-switch-workspace,
-:root:not([data-theme="dark"]) .role-refresh-button {
-  color: var(--ui-text-soft); background: var(--ui-surface); border-color: var(--ui-line-strong);
-}
-:root:not([data-theme="dark"]) .role-switch-workspace:hover,
-:root:not([data-theme="dark"]) .role-refresh-button:hover { color: var(--ui-text); background: var(--ui-surface-soft); }
-:root:not([data-theme="dark"]) .role-portal-welcome h1 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .role-portal-welcome p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .role-summary-tile,
-:root:not([data-theme="dark"]) .role-portal-panel {
-  color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-line); box-shadow: var(--ui-shadow);
-}
-:root:not([data-theme="dark"]) .role-summary-tile > small,
-:root:not([data-theme="dark"]) .role-summary-tile > em,
-:root:not([data-theme="dark"]) .role-panel-heading p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .role-summary-tile > strong,
-:root:not([data-theme="dark"]) .role-panel-heading h2 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .role-summary-icon { border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .role-panel-kicker { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .role-panel-count { color: var(--ui-accent-strong); background: var(--ui-accent-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .role-portal-footnote { color: var(--ui-text-soft); background: var(--ui-accent-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .role-table th { color: var(--ui-muted); background: var(--ui-surface-soft); }
-:root:not([data-theme="dark"]) .role-table td,
-:root:not([data-theme="dark"]) .role-table td strong { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .role-table td small { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .role-empty-state,
-:root:not([data-theme="dark"]) .role-empty-state p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .role-empty-state strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .role-empty-state button { color: var(--ui-accent-strong); background: var(--ui-surface-soft); border-color: var(--ui-line-strong); }
 
 /* Member workspace */
-:root:not([data-theme="dark"]) .member-portal { background: var(--ui-bg); }
-:root:not([data-theme="dark"]) .member-top { border-bottom: 1px solid var(--ui-line); }
-:root:not([data-theme="dark"]) .member-top-actions select { color: var(--ui-text) !important; background: var(--ui-surface-soft) !important; border-color: var(--ui-line-strong) !important; }
-:root:not([data-theme="dark"]) .member-create-account,
-:root:not([data-theme="dark"]) .member-switch-workspace,
-:root:not([data-theme="dark"]) .member-community-link { color: var(--ui-text-soft); background: var(--ui-surface); border-color: var(--ui-line-strong); }
-:root:not([data-theme="dark"]) .member-community-link { color: var(--ui-accent-strong); background: var(--ui-accent-soft); }
-:root:not([data-theme="dark"]) .member-switch-workspace:hover,
-:root:not([data-theme="dark"]) .member-create-account:hover { color: var(--ui-text); background: var(--ui-surface-soft); }
-:root:not([data-theme="dark"]) .member-body h1 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .member-subtitle { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .member-card,
-:root:not([data-theme="dark"]) .member-task-card,
-:root:not([data-theme="dark"]) .member-help,
-:root:not([data-theme="dark"]) .member-earnings-card,
-:root:not([data-theme="dark"]) .member-progress-card,
-:root:not([data-theme="dark"]) .member-panel,
-:root:not([data-theme="dark"]) .member-work-list,
-:root:not([data-theme="dark"]) .member-availability-control,
-:root:not([data-theme="dark"]) .member-availability-setup {
-  color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-line); box-shadow: var(--ui-shadow);
-}
-:root:not([data-theme="dark"]) .member-card-head small,
-:root:not([data-theme="dark"]) .member-task-row small,
-:root:not([data-theme="dark"]) .member-help p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .member-card-head strong,
-:root:not([data-theme="dark"]) .member-task-row strong,
-:root:not([data-theme="dark"]) .member-help strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .member-task-row { border-color: var(--ui-line); }
 
 /* Community network. Every nested card, field and status follows the active theme. */
-:root:not([data-theme="dark"]) .community-page { background: var(--ui-bg); }
-:root:not([data-theme="dark"]) .community-quiet-button,
-:root:not([data-theme="dark"]) .community-outline,
-:root:not([data-theme="dark"]) .community-application-actions button {
-  color: var(--ui-text-soft); background: var(--ui-surface); border-color: var(--ui-line-strong);
-}
-:root:not([data-theme="dark"]) .community-quiet-button:hover,
-:root:not([data-theme="dark"]) .community-outline:hover,
-:root:not([data-theme="dark"]) .community-application-actions button:hover { color: var(--ui-text); background: var(--ui-surface-soft); }
-:root:not([data-theme="dark"]) .community-user-chip { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .community-user-chip > span { color: #fff; background: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .community-hero {
-  color: #eff9f1;
-  background: linear-gradient(120deg, #173d2b, #0d2d20);
-  border-color: #24553d;
-  box-shadow: var(--ui-shadow-hover);
-}
-:root:not([data-theme="dark"]) .community-hero h1 { color: #f3fbf4; }
-:root:not([data-theme="dark"]) .community-hero h1 em { color: #83dba5; }
-:root:not([data-theme="dark"]) .community-hero p { color: #c0d5c6; }
-:root:not([data-theme="dark"]) .community-hero-aside { color: #eff9f1; background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.2); }
-:root:not([data-theme="dark"]) .community-hero-aside > strong { color: #f2faf3; }
-:root:not([data-theme="dark"]) .community-hero-aside p { color: #c0d5c6; }
-:root:not([data-theme="dark"]) .community-stats-grid .community-stat,
-:root:not([data-theme="dark"]) .community-side-nav,
-:root:not([data-theme="dark"]) .community-content-panel {
-  color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-line); box-shadow: var(--ui-shadow);
-}
-:root:not([data-theme="dark"]) .community-stat strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .community-stat-label,
-:root:not([data-theme="dark"]) .community-side-note { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .community-side-label,
-:root:not([data-theme="dark"]) .community-section-kicker { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .community-tab { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .community-tab:hover,
-:root:not([data-theme="dark"]) .community-tab.active { color: var(--ui-accent-strong); background: var(--ui-accent-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .community-side-note { background: var(--ui-surface-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .community-section-heading h2 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .community-section-heading p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .community-compose,
-:root:not([data-theme="dark"]) .community-post-card,
-:root:not([data-theme="dark"]) .community-worker-card,
-:root:not([data-theme="dark"]) .community-application-group,
-:root:not([data-theme="dark"]) .community-application-card,
-:root:not([data-theme="dark"]) .community-work-samples,
-:root:not([data-theme="dark"]) .community-profile-preview,
-:root:not([data-theme="dark"]) .community-passbook-stats > div {
-  color: var(--ui-text); background: var(--ui-surface-soft); border-color: var(--ui-line); border-radius: 16px;
-}
-:root:not([data-theme="dark"]) .community-compose { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .community-post-author strong,
-:root:not([data-theme="dark"]) .community-post-card h3,
-:root:not([data-theme="dark"]) .community-worker-card h3,
-:root:not([data-theme="dark"]) .community-application-title h3 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .community-post-author small,
-:root:not([data-theme="dark"]) .community-post-card p,
-:root:not([data-theme="dark"]) .community-worker-card small,
-:root:not([data-theme="dark"]) .community-application-title p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .community-skill-list span { color: var(--ui-accent-strong); background: var(--ui-accent-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .community-search { color: var(--ui-muted); background: var(--ui-surface-soft); border-color: var(--ui-line-strong); }
-:root:not([data-theme="dark"]) .community-search input { color: var(--ui-text) !important; background: transparent !important; }
-:root:not([data-theme="dark"]) .community-ledger th { color: var(--ui-muted); background: var(--ui-surface-muted); }
-:root:not([data-theme="dark"]) .community-ledger td { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .community-profile-form label,
-:root:not([data-theme="dark"]) .community-form-grid label,
-:root:not([data-theme="dark"]) .community-post-modal form > label,
-:root:not([data-theme="dark"]) .community-profile-toggles label { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .community-profile-toggles label { background: var(--ui-surface-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .community-error { color: #994335; background: #fff1ed; border-color: #f2c9be; }
-:root:not([data-theme="dark"]) .community-empty,
-:root:not([data-theme="dark"]) .community-loading { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .community-empty strong,
-:root:not([data-theme="dark"]) .community-loading strong { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .community-post-link { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .community-application-note,
-:root:not([data-theme="dark"]) .community-application-status { color: var(--ui-text-soft); background: var(--ui-surface-muted); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .community-application-status.status-accepted { color: #176b48; background: #e7f6ec; }
-:root:not([data-theme="dark"]) .community-application-status.status-declined,
-:root:not([data-theme="dark"]) .community-application-status.status-withdrawn { color: #a34337; background: #fff0ed; }
-:root:not([data-theme="dark"]) .community-application-status.status-reviewing { color: #285c91; background: #edf5ff; }
-:root:not([data-theme="dark"]) .community-application-title > span { color: var(--ui-accent-strong); background: var(--ui-accent-soft); }
-:root:not([data-theme="dark"]) .community-application-actions button.accept { color: #176b48; background: #e7f6ec; border-color: #c7e8d1; }
-:root:not([data-theme="dark"]) .community-application-actions button.decline { color: #a34337; background: #fff0ed; border-color: #f3d2cb; }
 
 /* Connection screen and account modals */
-:root:not([data-theme="dark"]) .workspace-connection-page { background: var(--ui-bg); }
-:root:not([data-theme="dark"]) .workspace-connection-brand { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .workspace-connection-card,
-:root:not([data-theme="dark"]) .account-modal,
-:root:not([data-theme="dark"]) .community-post-modal { color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-line); box-shadow: var(--ui-shadow-hover); }
-:root:not([data-theme="dark"]) .workspace-connection-card h1,
-:root:not([data-theme="dark"]) .account-modal h2,
-:root:not([data-theme="light"]) .account-modal h2 { color: var(--ui-text); }
-:root:not([data-theme="dark"]) .connection-lede,
-:root:not([data-theme="dark"]) .connection-footnote,
-:root:not([data-theme="dark"]) .account-modal-intro,
-:root:not([data-theme="dark"]) .account-form-intro p { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .connection-diagnostic { color: var(--ui-text-soft); background: var(--ui-surface-soft); border-color: var(--ui-line); }
-:root:not([data-theme="dark"]) .connection-diagnostic ul { color: var(--ui-muted); }
-:root:not([data-theme="dark"]) .connection-back-button { color: var(--ui-accent-strong); }
-:root:not([data-theme="dark"]) .account-form label,
-:root:not([data-theme="dark"]) .community-post-modal label,
-:root:not([data-theme="dark"]) .account-modal-kicker { color: var(--ui-text-soft); }
-:root:not([data-theme="dark"]) .modal-backdrop,
-:root:not([data-theme="dark"]) .account-modal-backdrop { background: rgba(18,35,26,.46); }
 
 /* Dark theme: give every formerly light-only surface proper dark contrast. */
-:root[data-theme="dark"] .public-landing,
-:root[data-theme="dark"] .role-portal-shell,
-:root[data-theme="dark"] .member-portal,
-:root[data-theme="dark"] .community-page,
-:root[data-theme="dark"] .workspace-connection-page,
-:root[data-theme="dark"] .login-page { color: var(--ui-text); background: var(--ui-bg); }
-:root[data-theme="dark"] .landing-nav,
-:root[data-theme="dark"] .role-portal-header,
-:root[data-theme="dark"] .member-top,
-:root[data-theme="dark"] .community-topbar { background: rgba(19,31,24,.96); border-color: var(--ui-line); }
-:root[data-theme="dark"] .landing-brand-copy strong,
-:root[data-theme="dark"] .role-portal-header .landing-brand-copy strong,
-:root[data-theme="dark"] .member-brand,
-:root[data-theme="dark"] .community-brand-lockup strong { color: var(--ui-text); }
-:root[data-theme="dark"] .landing-brand-copy small,
-:root[data-theme="dark"] .role-portal-header .landing-brand-copy small,
-:root[data-theme="dark"] .community-brand-lockup small { color: var(--ui-muted); }
-:root[data-theme="dark"] .landing-nav-links a,
-:root[data-theme="dark"] .landing-signin-link { color: var(--ui-text-soft); }
-:root[data-theme="dark"] .landing-hero h1,
-:root[data-theme="dark"] .landing-section-heading h2,
-:root[data-theme="dark"] .role-portal-welcome h1,
-:root[data-theme="dark"] .member-body h1 { color: var(--ui-text); }
-:root[data-theme="dark"] .landing-hero h1 em,
-:root[data-theme="dark"] .community-hero h1 em { color: var(--ui-accent); }
-:root[data-theme="dark"] .landing-lede,
-:root[data-theme="dark"] .landing-section-heading p,
-:root[data-theme="dark"] .landing-hero-note,
-:root[data-theme="dark"] .role-portal-welcome p,
-:root[data-theme="dark"] .member-subtitle { color: var(--ui-muted); }
-:root[data-theme="dark"] .landing-promise-list span { color: var(--ui-text-soft); }
-:root[data-theme="dark"] .landing-floating-note,
-:root[data-theme="dark"] .join-role-card,
-:root[data-theme="dark"] .role-summary-tile,
-:root[data-theme="dark"] .role-portal-panel,
-:root[data-theme="dark"] .member-card,
-:root[data-theme="dark"] .member-task-card,
-:root[data-theme="dark"] .member-help,
-:root[data-theme="dark"] .member-earnings-card,
-:root[data-theme="dark"] .member-progress-card,
-:root[data-theme="dark"] .member-panel,
-:root[data-theme="dark"] .member-work-list,
-:root[data-theme="dark"] .member-availability-control,
-:root[data-theme="dark"] .member-availability-setup,
-:root[data-theme="dark"] .community-side-nav,
-:root[data-theme="dark"] .community-content-panel,
-:root[data-theme="dark"] .community-stat,
-:root[data-theme="dark"] .community-compose,
-:root[data-theme="dark"] .community-post-card,
-:root[data-theme="dark"] .community-worker-card,
-:root[data-theme="dark"] .community-application-group,
-:root[data-theme="dark"] .community-application-card,
-:root[data-theme="dark"] .community-work-samples,
-:root[data-theme="dark"] .community-profile-preview,
-:root[data-theme="dark"] .community-passbook-stats > div,
-:root[data-theme="dark"] .account-modal,
-:root[data-theme="dark"] .community-post-modal,
-:root[data-theme="dark"] .workspace-connection-card { color: var(--ui-text); background: var(--ui-surface); border-color: var(--ui-line); box-shadow: var(--ui-shadow); }
-:root[data-theme="dark"] .join-role-title,
-:root[data-theme="dark"] .role-summary-tile > strong,
-:root[data-theme="dark"] .role-panel-heading h2,
-:root[data-theme="dark"] .member-card-head strong,
-:root[data-theme="dark"] .member-task-row strong,
-:root[data-theme="dark"] .member-help strong,
-:root[data-theme="dark"] .community-stat strong,
-:root[data-theme="dark"] .community-section-heading h2,
-:root[data-theme="dark"] .community-empty strong,
-:root[data-theme="dark"] .community-loading strong,
-:root[data-theme="dark"] .community-post-author strong,
-:root[data-theme="dark"] .community-post-card h3,
-:root[data-theme="dark"] .community-worker-card h3,
-:root[data-theme="dark"] .community-application-title h3,
-:root[data-theme="dark"] .account-modal h2,
-:root[data-theme="dark"] .workspace-connection-card h1 { color: var(--ui-text); }
-:root[data-theme="dark"] .join-role-description,
-:root[data-theme="dark"] .join-card-topline,
-:root[data-theme="dark"] .role-summary-tile > small,
-:root[data-theme="dark"] .role-summary-tile > em,
-:root[data-theme="dark"] .role-panel-heading p,
-:root[data-theme="dark"] .member-card-head small,
-:root[data-theme="dark"] .member-task-row small,
-:root[data-theme="dark"] .member-help p,
-:root[data-theme="dark"] .community-stat-label,
-:root[data-theme="dark"] .community-section-heading p,
-:root[data-theme="dark"] .community-post-author small,
-:root[data-theme="dark"] .community-post-card p,
-:root[data-theme="dark"] .community-worker-card small,
-:root[data-theme="dark"] .community-application-title p,
-:root[data-theme="dark"] .account-modal-intro,
-:root[data-theme="dark"] .account-form-intro p,
-:root[data-theme="dark"] .connection-lede,
-:root[data-theme="dark"] .connection-footnote { color: var(--ui-muted); }
-:root[data-theme="dark"] .role-switch-workspace,
-:root[data-theme="dark"] .role-refresh-button,
-:root[data-theme="dark"] .member-create-account,
-:root[data-theme="dark"] .member-switch-workspace,
-:root[data-theme="dark"] .member-community-link,
-:root[data-theme="dark"] .community-quiet-button,
-:root[data-theme="dark"] .community-outline,
-:root[data-theme="dark"] .community-application-actions button { color: var(--ui-text-soft); background: var(--ui-surface-soft); border-color: var(--ui-line-strong); }
-:root[data-theme="dark"] .community-tab { color: var(--ui-text-soft); }
-:root[data-theme="dark"] .community-tab:hover,
-:root[data-theme="dark"] .community-tab.active { color: var(--ui-text); background: var(--ui-accent-soft); border-color: var(--ui-line); }
-:root[data-theme="dark"] .community-side-note,
-:root[data-theme="dark"] .community-search,
-:root[data-theme="dark"] .community-profile-toggles label,
-:root[data-theme="dark"] .connection-diagnostic { color: var(--ui-text-soft); background: var(--ui-surface-soft); border-color: var(--ui-line); }
-:root[data-theme="dark"] .community-search input,
-:root[data-theme="dark"] .member-top-actions select { color: var(--ui-text) !important; background: transparent !important; }
-:root[data-theme="dark"] .community-ledger th,
-:root[data-theme="dark"] .role-table th { color: var(--ui-muted); background: var(--ui-surface-muted); }
-:root[data-theme="dark"] .community-ledger td,
-:root[data-theme="dark"] .role-table td { color: var(--ui-text-soft); }
-:root[data-theme="dark"] .community-profile-form label,
-:root[data-theme="dark"] .community-form-grid label,
-:root[data-theme="dark"] .community-post-modal form > label,
-:root[data-theme="dark"] .account-form label,
-:root[data-theme="dark"] .account-modal-kicker { color: var(--ui-text-soft); }
-:root[data-theme="dark"] .community-application-note,
-:root[data-theme="dark"] .community-application-status { color: var(--ui-text-soft); background: var(--ui-surface-muted); border-color: var(--ui-line); }
-:root[data-theme="dark"] .community-primary,
-:root[data-theme="dark"] .landing-primary-button,
-:root[data-theme="dark"] .landing-nav-cta,
-:root[data-theme="dark"] .role-create-account { color: #092015; background: linear-gradient(135deg,#91e3ad,#58bd83); border-color: rgba(196,255,211,.25); }
-:root[data-theme="dark"] .login-panel { color: var(--ui-text); background: var(--ui-surface); }
-:root[data-theme="dark"] .login-form-top h2 { color: var(--ui-text); }
-:root[data-theme="dark"] .login-form-top p,
-:root[data-theme="dark"] .login-disclaimer,
-:root[data-theme="dark"] .small-note,
-:root[data-theme="dark"] .login-signup-prompt { color: var(--ui-muted); }
-:root[data-theme="dark"] .login-form-wrap .form-stack label { color: var(--ui-text-soft); }
-:root[data-theme="dark"] .login-page input,
-:root[data-theme="dark"] .login-page select,
-:root[data-theme="dark"] .account-modal input,
-:root[data-theme="dark"] .account-modal select,
-:root[data-theme="dark"] .account-modal textarea,
-:root[data-theme="dark"] .community-post-modal input,
-:root[data-theme="dark"] .community-post-modal select,
-:root[data-theme="dark"] .community-post-modal textarea { color: var(--ui-text) !important; background: var(--ui-surface-soft) !important; }
-:root[data-theme="dark"] .workspace-connection-brand { color: var(--ui-text); }
-:root[data-theme="dark"] .connection-back-button { color: var(--ui-accent); }
-:root[data-theme="dark"] .modal-backdrop,
-:root[data-theme="dark"] .account-modal-backdrop { background: rgba(0,0,0,.66); }
 
 /* General polish and responsive safety rails. */
 .page-content { overflow-wrap: anywhere; }
@@ -1015,8 +434,6 @@ button[aria-busy="true"] .button-spinner { display: inline-block; }
   .topbar-context strong { font-size: 15px; }
   .topbar-context small { font-size: 9px; }
   .topbar-actions { gap: 6px; }
-  .theme-toggle-button { min-height: 38px; padding: 0 10px; }
-  .theme-toggle-button span { display: none; }
   .language-select { min-height: 38px; height: 38px; padding: 0 7px; }
   .language-select select { min-width: 73px; min-height: 32px; padding-inline: 0 14px; font-size: 11px !important; }
   .profile-chip > span:last-child { display: none; }
@@ -1029,7 +446,6 @@ button[aria-busy="true"] .button-spinner { display: inline-block; }
   .landing-brand-copy strong { font-size: 18px; }
   .landing-nav-links { display: none; }
   .landing-nav-actions { gap: 6px; margin-left: auto; }
-  .landing-nav-actions .theme-toggle-button span { display: none; }
   .landing-language { padding-inline: 8px; }
   .landing-language select { max-width: 90px; font-size: 11px; }
   .landing-nav-cta { min-height: 38px; height: auto; padding: 0 11px; font-size: 10px; }
@@ -1072,5 +488,5 @@ button[aria-busy="true"] .button-spinner { display: inline-block; }
 .agent-sample-run-banner { display: flex; align-items: flex-start; gap: 10px; margin: 16px 22px 0; padding: 12px 14px; color: #176b48; background: #eaf7ee; border: 1px solid #cbe8d4; border-radius: 12px; font-size: 12px; line-height: 1.5; }
 .agent-sample-run-banner svg { flex: 0 0 auto; margin-top: 1px; }
 .agent-sample-run-banner strong { font-weight: 900; }
-:root[data-theme="dark"] .agent-sample-run-banner { color: #bfe8cc; background: #203a2a; border-color: #3b6248; }
 @media (max-width: 620px) { .agent-sample-run-banner { margin-inline: 14px; } }
+

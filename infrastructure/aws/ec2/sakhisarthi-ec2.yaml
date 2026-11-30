@@ -405,9 +405,6 @@ Resources:
           CORS_ORIGINS=${FrontendOrigin}
           FRONTEND_URL=${FrontendOrigin}
           UPLOAD_DIR=/var/lib/sakhisarthi/uploads
-          DEMO_MODE=false
-          SEED_DEMO=false
-          PUBLIC_WORKSPACE_MODE=false
           SESSION_COOKIE_SECURE=true
           ENVVARS
           chown root:sakhisarthi /etc/sakhisarthi/sakhisarthi.env

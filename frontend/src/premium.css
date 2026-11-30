@@ -1,6 +1,6 @@
 /* SakhiSarthi premium visual system. Application behaviour and API flows remain unchanged. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --ss-bg: #07120d;
   --ss-bg-raised: #0a1911;
   --ss-surface: #102219;
@@ -927,3 +927,4 @@ select option { color: #edf7ef; background: #102219; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+

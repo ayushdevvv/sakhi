@@ -22,7 +22,7 @@ def read_env(path: Path) -> dict[str, str]:
 
 AWS_KEYS = {
     "ENVIRONMENT", "SECRET_KEY", "DATABASE_URL", "CORS_ORIGINS", "FRONTEND_URL",
-    "SEED_DEMO", "DEMO_MODE", "PUBLIC_WORKSPACE_MODE", "LANGGRAPH_CHECKPOINT_URL",
+    "LANGGRAPH_CHECKPOINT_URL",
     "LANGGRAPH_CHECKPOINT_ENABLED", "DATABASE_HOST", "DATABASE_PORT", "DATABASE_NAME",
     "DATABASE_USER", "DATABASE_PASSWORD", "AWS_REGION", "AWS_BEDROCK_ENABLED",
     "BEDROCK_MODEL_ID", "AWS_S3_BUCKET", "AWS_S3_PREFIX", "AWS_TRANSCRIBE_ENABLED",
@@ -42,9 +42,6 @@ checks = {
     "ENVIRONMENT=production": values.get("ENVIRONMENT", "development").lower() == "production",
     "unique SECRET_KEY (32+ chars)": bool(values.get("SECRET_KEY")) and len(values.get("SECRET_KEY", "")) >= 32 and not values.get("SECRET_KEY", "").startswith("CHANGE_ME"),
     "PostgreSQL configured": postgres_configured,
-    "SEED_DEMO=false": values.get("SEED_DEMO", "true").lower() == "false",
-    "DEMO_MODE=false": values.get("DEMO_MODE", "true").lower() == "false",
-    "PUBLIC_WORKSPACE_MODE=false": values.get("PUBLIC_WORKSPACE_MODE", "true").lower() == "false",
     "durable LangGraph checkpoint": checkpoint_url or checkpoint_derived,
     "strict CORS origin": bool(values.get("CORS_ORIGINS")) and "*" not in values.get("CORS_ORIGINS", ""),
     "Amazon Bedrock enabled": values.get("AWS_BEDROCK_ENABLED", "false").lower() == "true" and bool(values.get("BEDROCK_MODEL_ID")),

@@ -7,9 +7,6 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
-class DemoLoginRequest(BaseModel):
-    role: str = Field(pattern="^(leader|member)$")
-
 
 class LanguagePreferenceUpdate(BaseModel):
     preferred_language: str = Field(pattern="^(en|hi|kn)$")
@@ -73,7 +70,6 @@ class UserOut(BaseModel):
     role: str
     preferred_language: str
     group_id: str
-    demo_mode: bool = False
 
 class TokenResponse(BaseModel):
     access_token: str

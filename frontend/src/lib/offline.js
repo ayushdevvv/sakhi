@@ -32,12 +32,11 @@ export async function clearCachedMemberTasks(userId) {
   if (userId) await db.cached_member_tasks.delete(userId);
 }
 
-export async function queueMutation(mutation, userId, workspaceRole = "member") {
+export async function queueMutation(mutation, userId) {
   if (!userId) throw new Error("Sign in before saving an offline task update.");
   const row = {
     ...mutation,
     user_id: userId,
-    workspace_role: workspaceRole,
     mutation_id: mutation.mutation_id || crypto.randomUUID(),
     status: "pending",
     created_at: new Date().toISOString(),
@@ -66,7 +65,7 @@ export async function rejectedCount(userId) {
   return db.mutations.where("user_id").equals(userId).and(row => ["rejected", "conflict"].includes(row.status)).count();
 }
 
-export async function flushOfflineQueue(userId, workspaceRole = "member") {
+export async function flushOfflineQueue(userId) {
   if (!userId || !navigator.onLine) {
     return { sent: 0, rejected: await rejectedCount(userId), pending: await queuedCount(userId) };
   }
@@ -74,11 +73,9 @@ export async function flushOfflineQueue(userId, workspaceRole = "member") {
   if (!pending.length) {
     return { sent: 0, rejected: await rejectedCount(userId), pending: 0 };
   }
-  // Replay only the signed-in account's own mutations. The bearer JWT remains
-  // authoritative; workspaceRole is used only by the local direct-entry preview.
+  // Replay only the signed-in account's own mutations using its bearer token.
   const response = await api("/sync/push", {
     method: "POST",
-    workspaceRole,
     body: JSON.stringify(pending.map(({ mutation_id, mutation_type, entity_id, payload, base_version }) => ({
       mutation_id, mutation_type, entity_id, payload, base_version,
     }))),

@@ -40,9 +40,9 @@ Source: https://www.pib.gov.in/PressReleasePage.aspx?PRID=2294306&lang=2&reg=48
 
 The OGD catalogue listing for **Village-wise Self Help Group (SHG) and Members Count** is retained as a source-research note only. Its resource identifier was not verified from the reviewed catalogue page. The SakhiSarthi AWS application does not call this catalogue, does not require an OGD API key and does not import public aggregates into SHG operational records.
 
-## Local demonstration data
+## Local automated test fixtures
 
-All local demo organisation, SHG, members, buyer records, orders, member capacities, skills, inventory, task history, earnings and settlements are synthetic. Names such as Udaan Mahila Self Help Group, Sunita Devi and Aarohan Retail are demonstration placeholders. Demo values are not real customer records, government records or evidence of deployed operations.
+The automated test suite may create a synthetic organisation, SHG, members, buyer records, orders, member capacities, skills, inventory, task history and earnings in an isolated temporary SQLite database. Names such as Udaan Mahila Self Help Group, Sunita Devi and Aarohan Retail are test placeholders. These fixtures are not real customer records, government records or evidence of deployed operations. They are not available as user-facing accounts or public workspaces.
 
 ## Participating SHG data
 

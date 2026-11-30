@@ -27,7 +27,7 @@ function StatCard({ icon: Icon, label, value, note }) {
   return <div className="community-stat"><span className="community-stat-icon"><Icon size={18}/></span><span className="community-stat-label">{label}</span><strong>{value}</strong><small>{note}</small></div>;
 }
 
-export default function CommunityPage({ user, notify, onBack, theme = "light" }) {
+export default function CommunityPage({ user, notify, onBack }) {
   const [tab, setTab] = useState("feed");
   const [feed, setFeed] = useState([]);
   const [workers, setWorkers] = useState([]);
@@ -182,7 +182,7 @@ export default function CommunityPage({ user, notify, onBack, theme = "light" })
     finally { setApplicationActionId(""); }
   };
 
-  return <div className="community-page" data-theme={theme}>
+  return <div className="community-page">
     <header className="community-topbar">
       <div className="community-brand-lockup">
         <span className="community-brand-icon"><Handshake size={20}/></span>

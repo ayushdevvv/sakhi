@@ -21,14 +21,11 @@ export async function api(path, options = {}) {
   if (!API_BASE) {
     throw new Error("This workspace is not connected to its service yet. Please contact your SakhiSarthi administrator.");
   }
-  const { workspaceRole, demoRole, timeoutMs = 0, ...requestOptions } = options;
+  const { timeoutMs = 0, ...requestOptions } = options;
   const isFormData = typeof FormData !== "undefined" && requestOptions.body instanceof FormData;
   const headers = { ...(isFormData ? {} : { "Content-Type": "application/json" }), ...(requestOptions.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  else if (import.meta.env.DEV && import.meta.env.VITE_WORKSPACE_ENTRY_MODE === "direct") {
-    headers["X-SakhiSarthi-Workspace-Role"] = workspaceRole || demoRole || window.localStorage.getItem("sakhisarthi_workspace_role") || "leader";
-  }
   let response;
   let timeoutId;
   const controller = timeoutMs ? new AbortController() : null;
@@ -57,13 +54,10 @@ export async function api(path, options = {}) {
 
 export async function apiBlob(path, options = {}) {
   if (!API_BASE) throw new Error("This workspace is not connected to its service yet. Please contact your SakhiSarthi administrator.");
-  const { workspaceRole, demoRole, ...requestOptions } = options;
+  const { ...requestOptions } = options;
   const headers = { ...(requestOptions.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  else if (import.meta.env.DEV && import.meta.env.VITE_WORKSPACE_ENTRY_MODE === "direct") {
-    headers["X-SakhiSarthi-Workspace-Role"] = workspaceRole || demoRole || window.localStorage.getItem("sakhisarthi_workspace_role") || "leader";
-  }
   let response;
   try { response = await fetch(`${API_BASE}${path}`, { ...requestOptions, headers }); }
   catch { throw new Error("SakhiSarthi could not be reached. Check your internet connection and try again."); }

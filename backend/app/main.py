@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.security import verify_password, create_access_token, hash_password
 from app.core.deps import get_current_user, require_roles
-from app.db.session import engine, get_db, SessionLocal
+from app.db.session import engine, get_db
 from app.db.base import Base
 from app.models.entities import (
     Organization, SHGGroup, User, MemberProfile, ProductTemplate, Buyer, Order,
@@ -32,7 +32,7 @@ from app.schemas.api import (
     OrderCreate, CostingRequest, ProgressUpdate, InspectionCreate, InspectionReview,
     SettlementApproval, PaymentConfirmation, AgentRunRequest, VoiceCommandRequest,
     SyncMutationIn, InventoryMovementIn, BuyerCreate, MemberInvite, AcceptInvite, OnboardingRequestCreate,
-    RegisterRequest, DemoLoginRequest, CommunityProfileUpdate, CommunityPostCreate,
+    RegisterRequest, CommunityProfileUpdate, CommunityPostCreate,
     CommunityApplicationCreate, CommunityApplicationUpdate, QualityEvidenceReviewRequest,
     TemplateVersionCreate, SupplierCreate, SupplierQuoteCreate, OrderFileExtractRequest, SpeechSynthesisRequest,
     LanguagePreferenceUpdate, AssistantChatRequest,
@@ -61,7 +61,7 @@ app.add_middleware(
     allow_origins=settings.cors_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-SakhiSarthi-Workspace-Role", "X-SakhiSarthi-Demo-Role"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
 
 
@@ -102,7 +102,7 @@ def require_same_group(user: User, entity_group_id: str):
 
 def model_dict_user(user: User):
     return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role,
-            "preferred_language": user.preferred_language, "group_id": user.group_id, "demo_mode": settings.demo_mode}
+            "preferred_language": user.preferred_language, "group_id": user.group_id}
 
 
 def log_audit(db: Session, user: User, action: str, entity_type: str, entity_id: str, details: dict | None = None):
@@ -133,163 +133,11 @@ def send_invitation_email(recipient: str, name: str, invite_url: str) -> None:
         raise RuntimeError(f"Amazon SES could not send the invitation: {type(exc).__name__}") from exc
 
 
-def ensure_role_workspaces(db: Session, organization_id: str, group_id: str, *, public_preview: bool = False):
-    """Ensure role identities exist inside the correct synthetic workspace."""
-    buyer_name = "SakhiSarthi Sample Buyer" if public_preview else "Aarohan Retail"
-    buyer_email = "buyer@preview.sakhisarthi.invalid" if public_preview else "buyer@aarohanretail.invalid"
-    federation_email = "federation@preview.sakhisarthi.invalid" if public_preview else "federation@udaan.invalid"
-    federation_name = "SakhiSarthi Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
-    buyer = db.scalar(select(Buyer).where(Buyer.organization_id == organization_id, Buyer.name == buyer_name))
-    if not buyer:
-        buyer = Buyer(organization_id=organization_id, name=buyer_name, contact_name="Purchasing Desk",
-                      email=buyer_email, verified=False)
-        db.add(buyer)
-        db.flush()
-    else:
-        buyer.email = buyer_email
-
-    extra_accounts = [
-        (buyer_email, buyer_name, "buyer", "en"),
-        (federation_email, federation_name, "federation_admin", "hi"),
-    ]
-    for email, name, role, language in extra_accounts:
-        account = db.scalar(select(User).where(User.email == email))
-        if not account:
-            db.add(User(organization_id=organization_id, group_id=group_id, email=email, full_name=name,
-                        role=role, preferred_language=language, password_hash=hash_password(secrets.token_urlsafe(32))))
-    db.commit()
-
-
-def seed_demo_data(db: Session, *, public_preview: bool = False):
-    """Seed synthetic workspace data. Public preview data uses its own tenant and identities."""
-    leader_email = "leader@preview.sakhisarthi.invalid" if public_preview else "leader@sakhisarthi.demo"
-    existing = db.scalar(select(User).where(User.email == leader_email))
-    if existing:
-        ensure_role_workspaces(db, existing.organization_id, existing.group_id, public_preview=public_preview)
-        return
-    org_name = "SakhiSarthi Public Preview Network" if public_preview else "Udaan Federation"
-    group_name = "SakhiSarthi Sample Collective" if public_preview else "Udaan Mahila Self Help Group"
-    village_name = "Sample Village" if public_preview else "Udaan Village"
-    org = Organization(name=org_name, kind="federation", state="Uttar Pradesh", district="Barabanki")
-    db.add(org)
-    db.flush()
-    group = SHGGroup(organization_id=org.id, name=group_name, village=village_name, block="Sample Block" if public_preview else "Udaan Block", district="Barabanki", state="Uttar Pradesh", member_count=12, approval_quorum=2)
-    db.add(group)
-    db.flush()
-    users: list[User] = []
-    identity_domain = "preview.sakhisarthi.invalid" if public_preview else "sakhisarthi.demo"
-    buyer_email = "buyer@preview.sakhisarthi.invalid" if public_preview else "buyer@aarohanretail.invalid"
-    federation_email = "federation@preview.sakhisarthi.invalid" if public_preview else "federation@udaan.invalid"
-    demo_users = [
-        (leader_email, "Uma Singh", "leader", "hi", secrets.token_urlsafe(32) if public_preview else "Leader@SakhiSarthi2026!"),
-        (f"treasurer@{identity_domain}", "Group Treasurer", "treasurer", "hi", secrets.token_urlsafe(32) if public_preview else "Treasurer@2026!"),
-        (f"member@{identity_domain}", "Sunita Devi", "member", "hi", secrets.token_urlsafe(32) if public_preview else "Member@SakhiSarthi2026!"),
-        (f"inspector@{identity_domain}", "QC Inspector", "inspector", "hi", secrets.token_urlsafe(32) if public_preview else "Inspector@SakhiSarthi2026!"),
-    ]
-    for email, name, role, lang, password in demo_users:
-        user = User(organization_id=org.id, group_id=group.id, email=email, full_name=name, role=role,
-                    preferred_language=lang, password_hash=hash_password(password))
-        db.add(user)
-        db.flush()
-        users.append(user)
-    member_names = ["Sunita Devi", "Rekha Sharma", "Pooja Kumari", "Anjali Verma", "Meena Devi", "Kavita Singh", "Neha Kumari", "Sangeeta Devi", "Ritu Sharma", "Asha Devi", "Priya Kumari", "Geeta Yadav"]
-    skill_sets = [
-        ["stitching", "finishing"], ["cutting", "stitching"], ["finishing", "quality"], ["packing", "finishing"],
-        ["stitching", "quality"], ["cutting", "packing"], ["stitching"], ["finishing", "packing"],
-        ["cutting", "stitching"], ["packing"], ["stitching", "finishing"], ["cutting", "quality"],
-    ]
-    for index, name in enumerate(member_names):
-        # Keep all 12 production participants as member-role accounts. Treasurer
-        # and inspector are separate non-production roles with no member tasks.
-        if name == users[2].full_name:
-            user = users[2]
-        else:
-            email = f"member{index+1}@{identity_domain}"
-            user = User(organization_id=org.id, group_id=group.id, email=email, full_name=name, role="member",
-                        preferred_language=["hi", "kn", "en"][index % 3], password_hash=hash_password("Member@SakhiSarthi2026!"))
-            db.add(user)
-            db.flush()
-        profile = MemberProfile(user_id=user.id, group_id=group.id, member_code=f"UDN-{index+1:03d}",
-                                skills=skill_sets[index], skill_levels={s: 2 if s in skill_sets[index] else 1 for s in skill_sets[index]},
-                                available_hours_per_day=4 + (index % 3), capacity_per_day=30 + (index % 5) * 5,
-                                available_today=index != 11, availability_date=business_today() if index != 11 else None, preferred_work=skill_sets[index], verified_skills=skill_sets[index])
-        db.add(profile)
-    template = ProductTemplate(
-        organization_id=org.id, name="Reusable Cotton Cloth Bag", category="textile", unit="bags", version=1,
-        operations=[
-            {"name": "cutting", "skill": "cutting", "rate_paise": 1000},
-            {"name": "stitching", "skill": "stitching", "rate_paise": 2500},
-            {"name": "finishing", "skill": "finishing", "rate_paise": 1000},
-            {"name": "packing", "skill": "packing", "rate_paise": 500},
-        ],
-        materials=[{"name": "Cotton fabric", "quantity_per_unit": 0.35, "unit": "metre"}, {"name": "Thread", "quantity_per_unit": 0.02, "unit": "spool"}],
-        qc_checks=[{"name": "Seam strength", "stage": "stitching"}, {"name": "Dimensions", "stage": "finishing"}, {"name": "Count and label", "stage": "packing"}],
-        instructions={"hi": "बैग की सिलाई और हैंडल की जाँच करें।", "kn": "ಚೀಲದ ಹೊಲಿಗೆ ಮತ್ತು ಹಿಡಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.", "en": "Check seams and handles."},
-    )
-    pouch_template = ProductTemplate(organization_id=org.id, name="Embroidered Pouch", category="handicraft", unit="pieces", version=1,
-                                     operations=[{"name": "cutting", "skill": "cutting", "rate_paise": 800}, {"name": "embroidery", "skill": "embroidery", "rate_paise": 3000}, {"name": "finishing", "skill": "finishing", "rate_paise": 1200}, {"name": "packing", "skill": "packing", "rate_paise": 400}],
-                                     materials=[{"name": "Cotton base", "quantity_per_unit": 0.2, "unit": "metre"}],
-                                     qc_checks=[{"name": "Pattern alignment", "stage": "embroidery"}, {"name": "Stitch finish", "stage": "finishing"}], instructions={})
-    db.add_all([template, pouch_template])
-    buyer_name = "SakhiSarthi Sample Buyer" if public_preview else "Aarohan Retail"
-    federation_name = "SakhiSarthi Sample Federation Coordinator" if public_preview else "Udaan Federation Coordinator"
-    buyer = Buyer(organization_id=org.id, name=buyer_name, contact_name="Purchasing Desk", email=buyer_email, verified=False)
-    db.add(buyer)
-    db.flush()
-    db.add(User(organization_id=org.id, group_id=group.id, email=buyer_email, full_name=buyer_name, role="buyer", preferred_language="en", password_hash=hash_password(secrets.token_urlsafe(32))))
-    db.add(User(organization_id=org.id, group_id=group.id, email=federation_email, full_name=federation_name, role="federation_admin", preferred_language="hi", password_hash=hash_password(secrets.token_urlsafe(32))))
-    order = Order(organization_id=org.id, group_id=group.id, buyer_id=buyer.id, template_id=template.id,
-                  order_code="PREV-2401" if public_preview else "ORD-2401", product_name="Handmade cloth bags", category="textile", quantity=500, unit="bags",
-                  deadline=datetime(2026, 12, 8, 18, 0, tzinfo=timezone.utc), status="in_production",
-                  specifications={"material": "natural cotton", "print": "indigo", "dimensions": "buyer approved", "delivery_days": 10},
-                  source="demo_seed", allocation_approved=True, created_by=users[0].id)
-    db.add(order)
-    db.flush()
-    profiles = list(db.scalars(select(MemberProfile).where(MemberProfile.group_id == group.id)).all())
-    profile_by_name = {db.get(User, p.user_id).full_name: p for p in profiles}
-    stage_assignments = {
-        "cutting": [("Rekha Sharma", 170, 160, 150), ("Kavita Singh", 165, 150, 140), ("Ritu Sharma", 165, 150, 140)],
-        "stitching": [("Sunita Devi", 170, 145, 135), ("Meena Devi", 165, 145, 130), ("Neha Kumari", 165, 140, 125)],
-        "finishing": [("Pooja Kumari", 170, 150, 140), ("Sangeeta Devi", 165, 150, 135), ("Priya Kumari", 165, 145, 130)],
-        "packing": [("Anjali Verma", 170, 125, 120), ("Asha Devi", 165, 120, 115), ("Geeta Yadav", 165, 115, 105)],
-    }
-    stage_rates = {"cutting": 1000, "stitching": 2500, "finishing": 1000, "packing": 500}
-    for operation, rows in stage_assignments.items():
-        for member_name, planned, completed_qty, accepted_qty in rows:
-            profile = profile_by_name[member_name]
-            task = ProductionTask(organization_id=org.id, group_id=group.id, order_id=order.id, assigned_user_id=profile.user_id,
-                                  operation=operation, planned_quantity=planned, completed_quantity=completed_qty,
-                                  accepted_quantity=accepted_qty, rate_paise=stage_rates[operation],
-                                  due_at=order.deadline, status="in_progress", approval_status="approved", member_accepted=True)
-            db.add(task)
-    inventory = [
-        InventoryItem(organization_id=org.id, group_id=group.id, name="Cotton fabric", unit="metre", quantity_milli=450000, reorder_level_milli=100000, unit_cost_paise=8500),
-        InventoryItem(organization_id=org.id, group_id=group.id, name="Thread", unit="spool", quantity_milli=80000, reorder_level_milli=20000, unit_cost_paise=2500),
-        InventoryItem(organization_id=org.id, group_id=group.id, name="Printed labels", unit="pieces", quantity_milli=420000, reorder_level_milli=50000, unit_cost_paise=120),
-    ]
-    db.add_all(inventory)
-    db.flush()
-    for task in db.scalars(select(ProductionTask).where(ProductionTask.order_id == order.id)).all():
-        if task.accepted_quantity:
-            amount = task.accepted_quantity * task.rate_paise
-            db.add(LedgerEntry(organization_id=org.id, group_id=group.id, member_id=task.assigned_user_id, order_id=order.id,
-                               task_id=task.id, entry_type="earned", amount_paise=amount,
-                               description=f"Accepted {task.operation} work", source_ref=f"seed:{task.id}", created_by=users[0].id))
-    # A second order is a draft to demonstrate the intake workflow.
-    db.add(Order(organization_id=org.id, group_id=group.id, buyer_id=buyer.id, template_id=pouch_template.id,
-                 order_code="PREV-2402" if public_preview else "ORD-2402", product_name="Embroidered pouches", category="handicraft", quantity=180, unit="pieces",
-                 deadline=datetime(2026, 12, 16, 18, 0, tzinfo=timezone.utc), status="quoted",
-                 specifications={"pattern": "floral", "lining": "cotton"}, source="demo_seed", created_by=users[0].id))
-    db.commit()
-
-
 @app.on_event("startup")
 def startup():
     if settings.is_production:
         if settings.secret_key.startswith("CHANGE_ME") or len(settings.secret_key) < 32:
             raise RuntimeError("Production requires a unique SECRET_KEY of at least 32 characters")
-        if settings.seed_demo or settings.demo_mode:
-            raise RuntimeError("Production must run with SEED_DEMO=false and DEMO_MODE=false")
         if settings.effective_database_url.startswith("sqlite"):
             raise RuntimeError("Production requires PostgreSQL; SQLite is supported only for local development")
         if not settings.effective_checkpoint_url:
@@ -303,69 +151,17 @@ def startup():
         if not settings.aws_polly_enabled:
             raise RuntimeError("Production requires Amazon Polly to be enabled for supported-language audio statements.")
         # Production schema is managed exclusively through `alembic upgrade head`.
-        # Optional public workspace data is a separate synthetic tenant; it never
-        # enables DEMO_MODE or SEED_DEMO and is read-only without authentication.
-        if settings.public_workspace_mode:
-            with SessionLocal() as db:
-                seed_demo_data(db, public_preview=True)
         return
     Base.metadata.create_all(bind=engine)
-    if settings.seed_demo:
-        with SessionLocal() as db:
-            seed_demo_data(db)
 
 
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "sakhisarthi-api", "environment": settings.environment,
-            "time": now_utc().isoformat(), "demo_mode": settings.demo_mode,
-            "seed_demo": settings.seed_demo, "public_workspace_mode": settings.public_workspace_mode,
+            "time": now_utc().isoformat(),
             "ai_provider": active_ai_provider(), "storage_backend": storage_backend(),
             "voice_input": "amazon_transcribe" if settings.aws_transcribe_enabled else "disabled",
             "voice_output": "amazon_polly" if settings.aws_polly_enabled else "disabled"}
-
-
-@app.get(settings.api_v1_prefix + "/workspace/session")
-@app.get(settings.api_v1_prefix + "/demo/session", include_in_schema=False)
-def demo_session(role: str = Query(default="leader"), db: Session = Depends(get_db)):
-    """Resolve a role inside the local demo tenant or isolated production public-preview tenant."""
-    public_preview = settings.public_workspace_mode
-    local_demo = settings.demo_mode and settings.environment.lower() == "development"
-    if not (public_preview or local_demo):
-        raise HTTPException(status_code=404, detail="Direct workspace entry is disabled")
-    public_accounts = {
-        "leader": "leader@preview.sakhisarthi.invalid",
-        "treasurer": "treasurer@preview.sakhisarthi.invalid",
-        "member": "member@preview.sakhisarthi.invalid",
-        "inspector": "inspector@preview.sakhisarthi.invalid",
-        "buyer": "buyer@preview.sakhisarthi.invalid",
-        "federation": "federation@preview.sakhisarthi.invalid",
-    }
-    local_accounts = {
-        "leader": "leader@sakhisarthi.demo",
-        "treasurer": "treasurer@sakhisarthi.demo",
-        "member": "member@sakhisarthi.demo",
-        "inspector": "inspector@sakhisarthi.demo",
-        "buyer": "buyer@aarohanretail.invalid",
-        "federation": "federation@udaan.invalid",
-    }
-    demo_accounts = public_accounts if public_preview else local_accounts
-    email = demo_accounts.get(role.strip().lower())
-    if not email:
-        raise HTTPException(status_code=400, detail="Unsupported workspace role")
-    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
-    if not user:
-        detail = (
-            "Public sample workspace data is not initialised. Confirm database migrations completed before startup."
-            if public_preview else
-            "Workspace data is not initialised. Restart the local API with SEED_DEMO=true."
-        )
-        raise HTTPException(status_code=503, detail=detail)
-    result = model_dict_user(user)
-    if public_preview:
-        result.update({"public_preview": True, "read_only": True, "workspace_label": "SakhiSarthi public workspace"})
-    return result
-
 
 @app.post(settings.api_v1_prefix + "/onboarding/requests", status_code=201)
 def create_onboarding_request(payload: OnboardingRequestCreate, db: Session = Depends(get_db)):
@@ -479,26 +275,6 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     token = create_access_token(user.id, user.role, user.group_id)
     return {"access_token": token, "user": model_dict_user(user)}
 
-
-@app.post(settings.api_v1_prefix + "/auth/demo-login", response_model=TokenResponse)
-def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
-    """Issue a session for one of the explicitly seeded, synthetic demo identities.
-
-    This route is disabled by default. It never accepts an arbitrary user ID or
-    email, and only returns the fixed leader/member identities in the synthetic demo tenant.
-    """
-    if not settings.demo_accounts_enabled:
-        raise HTTPException(404, "Sample workspaces are not enabled on this deployment")
-    demo_emails = {
-        "leader": "leader@sakhisarthi.demo",
-        "member": "member@sakhisarthi.demo",
-    }
-    email = demo_emails[payload.role]
-    user = db.scalar(select(User).where(User.email == email, User.is_active.is_(True)))
-    if not user or user.role != payload.role:
-        raise HTTPException(503, "Sample workspaces are not ready. Run the demo account seed script first.")
-    token = create_access_token(user.id, user.role, user.group_id)
-    return {"access_token": token, "user": model_dict_user(user)}
 
 
 @app.post(settings.api_v1_prefix + "/auth/register", response_model=TokenResponse, status_code=201)
@@ -2267,7 +2043,7 @@ def report_summary(db: Session = Depends(get_db), user: User = Depends(require_r
         "units_accepted": sum(t.accepted_quantity for t in tasks),
         "earned_paise": sum(e.amount_paise for e in ledger if e.entry_type == "earned"),
         "paid_paise": abs(sum(e.amount_paise for e in ledger if e.entry_type == "payout")),
-        "source": "Group operational records. Demo records are marked as sample data.",
+        "source": "Group operational records.",
     }
 
 

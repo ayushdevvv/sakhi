@@ -4,14 +4,14 @@ The FastAPI OpenAPI document is available at `/openapi.json` and `/docs` in deve
 
 Base path: `/api/v1`
 
-Authentication: secured deployments use `Authorization: Bearer <access_token>`. Local development may use fixed no-login identities only with `ENVIRONMENT=development` and `DEMO_MODE=true`. The AWS production stack sets `PUBLIC_WORKSPACE_MODE=false`; all production workspace access requires a real bearer token.
+Authentication: registration and invitation acceptance create or activate real accounts. Every protected workspace route requires `Authorization: Bearer <access_token>`. Public workspace entry, role impersonation and demo login are not supported.
 
 ## Identity and group
 
 | Method | Route | Role / purpose |
 |---|---|---|
-| GET | `/workspace/session?role=leader` | Resolve a role identity in local development or the isolated production public preview |
-| POST | `/auth/login` | Sign in and receive access token in secured mode |
+| POST | `/auth/register` | Create a leader or member account and receive an access token |
+| POST | `/auth/login` | Sign in to an existing account and receive an access token |
 | GET | `/auth/me` | Current user and role |
 | POST | `/auth/accept-invite` | Set password with one-time invite token |
 | GET | `/dashboard` | Group-level dashboard; leader/admin/treasurer/coordinator |
@@ -92,7 +92,7 @@ Uploads are multipart/form-data. The configured `MAX_UPLOAD_MB` limit applies. F
 POST /api/v1/auth/login
 Content-Type: application/json
 
-{"email":"leader@sakhisarthi.demo","password":"Leader@SakhiSarthi2026!"}
+{"email":"leader@example.org","password":"your-account-password"}
 ```
 
 ### Create an order

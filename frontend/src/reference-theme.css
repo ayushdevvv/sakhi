@@ -619,3 +619,4 @@ label { color: #4e5b73; font-size: 10px; font-weight: 750; }
 input:focus, select:focus, textarea:focus { border-color: #a98ae8 !important; box-shadow: none !important; }
 .guide-launcher { box-shadow: none; }
 .login-visual { background: linear-gradient(145deg, #1b2942 0%, #35205f 100%); }
+

@@ -21,7 +21,7 @@
 - API error handler avoids sending internal exception details to clients.
 - Authenticated API responses are not cached by the service worker.
 - Production mode disables public Swagger, ReDoc and OpenAPI endpoints by default.
-- Production startup refuses default secret, demo seed, SQLite or in-memory LangGraph checkpoint configuration.
+- Production startup refuses a default secret, test-fixture seeding, SQLite or in-memory LangGraph checkpoint configuration.
 
 ## Security work required before a real pilot
 
@@ -55,11 +55,8 @@
 
 If credentials, member data or financial records may be exposed: disable the affected account/key, preserve logs, notify the project security lead, identify the group and records affected, follow the agreed incident plan and applicable legal notice duties, rotate credentials and document corrective actions. Do not silently edit or erase financial history; append corrective records.
 
+## Account access
 
-## Local and production public preview modes
-
-Local development may use `VITE_WORKSPACE_ENTRY_MODE=direct` with `ENVIRONMENT=development` and `DEMO_MODE=true` against synthetic records. This is not authentication.
-
-For a production public preview, use `ENVIRONMENT=production`, `DEMO_MODE=false`, `SEED_DEMO=false` and `PUBLIC_WORKSPACE_MODE=true`. This creates a separate synthetic organisation and SHG group. Unauthenticated requests are mapped only to fixed public preview identities in that tenant and are limited to `GET`, `HEAD` and `OPTIONS`. State-changing operations require an authenticated JWT. Public visitors may inspect synthetic records but cannot update tasks, inventory, quality, member details or settlements. Account requests are collected separately.
-
-Never add real SHG identities, private contact details, actual order contracts, member earnings or bank references to the public preview tenant. Real operations require authenticated accounts and the regular tenant and approval controls.
+- Workspace access requires a real account created through registration or activated through a one-time invitation.
+- There are no public role-entry routes, quick-login demo accounts or unauthenticated workspace previews.
+- Synthetic records are created only by the automated test suite in its isolated temporary database. Application startup does not seed test or sample accounts.

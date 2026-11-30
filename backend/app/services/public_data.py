@@ -171,7 +171,7 @@ def public_data_status() -> dict:
             "connector_ready": False,
             "required_configuration": [],
         },
-        "operational_data": "All seeded users, SHGs, buyers, orders, member skills, inventory, task events and earnings in the local demo are synthetic demonstration records. Replace them with records collected from participating groups with informed consent and a documented lawful purpose.",
+        "operational_data": "All seeded users, SHGs, buyers, orders, member skills, inventory, task events and earnings in local test fixtures are synthetic records. Replace them with records collected from participating groups with informed consent and a documented lawful purpose.",
         "integration_notes": {
             "aws_ai": "Amazon Bedrock provides model inference through the EC2 instance role; no external LLM API key is used.",
             "aws_voice": "Amazon Transcribe supports hi-IN, kn-IN and en-IN input; Amazon Polly output is available for hi-IN and en-IN only.",
