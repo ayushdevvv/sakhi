@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STACK_NAME="${STACK_NAME:-sakhisarthi-ec2}"
-AWS_REGION="${AWS_REGION:-ap-south-1}"
-INSTANCE_TYPE="${INSTANCE_TYPE:-t4g.medium}"
+STACK_NAME="${STACK_NAME:-sakhiSarthi-ec2}"
+AWS_REGION="${AWS_REGION:-ap-southeast-2}"
+INSTANCE_TYPE="${INSTANCE_TYPE:-t4g.small}"
 FRONTEND_ORIGIN="${FRONTEND_ORIGIN:-https://localhost}"
 API_DOMAIN_NAME="${API_DOMAIN_NAME:-}"
 SSH_ALLOWED_CIDR="${SSH_ALLOWED_CIDR:-}"

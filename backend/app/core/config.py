@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     langgraph_strict_msgpack: bool = True
     # Amazon Bedrock is the only hosted language-model provider. EC2 instance
     # profiles supply temporary credentials; never configure long-lived keys.
-    aws_region: str = "ap-south-1"
+    aws_region: str = "ap-southeast-2"
     aws_bedrock_enabled: bool = False
     bedrock_model_id: str | None = None
     aws_s3_bucket: str | None = None

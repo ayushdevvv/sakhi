@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STACK_NAME="${STACK_NAME:-sakhisarthi-ec2}"
-AWS_REGION="${AWS_REGION:-ap-south-1}"
+STACK_NAME="${STACK_NAME:-sakhiSarthi-ec2}"
+AWS_REGION="${AWS_REGION:-ap-southeast-2}"
 AMPLIFY_ORIGIN="${AMPLIFY_ORIGIN:-}"
 PROFILE_ARGS=()
 if [[ -n "${AWS_PROFILE:-}" ]]; then PROFILE_ARGS+=(--profile "$AWS_PROFILE"); fi
@@ -37,9 +37,26 @@ COMMAND="sudo bash /opt/sakhisarthi/remote-deploy-ec2.sh s3://$BUCKET/$KEY"
 # Install the remote deployment helper on first deployment using SSM itself.
 REMOTE_SCRIPT_B64="$(base64 -w0 "$ROOT/scripts/aws/remote-deploy-ec2.sh")"
 BOOTSTRAP="echo '$REMOTE_SCRIPT_B64' | base64 -d | sudo tee /opt/sakhisarthi/remote-deploy-ec2.sh >/dev/null && sudo chmod 750 /opt/sakhisarthi/remote-deploy-ec2.sh && sudo $COMMAND"
-COMMAND_ID="$(aws "${PROFILE_ARGS[@]}" ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-  --comment "Deploy SakhiSarthi application release $KEY" --parameters "commands=$BOOTSTRAP" --region "$AWS_REGION" \
+SSM_INPUT="$(mktemp -t sakhisarthi-ssm.XXXXXX.json)"
+python3 - "$SSM_INPUT" "$INSTANCE_ID" "$KEY" "$BOOTSTRAP" <<'PYTHON_JSON'
+import json
+import sys
+
+path, instance_id, key, bootstrap = sys.argv[1:]
+payload = {
+    "InstanceIds": [instance_id],
+    "DocumentName": "AWS-RunShellScript",
+    "Comment": f"Deploy SakhiSarthi release {key}",
+    "Parameters": {"commands": [bootstrap]},
+}
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(payload, handle)
+PYTHON_JSON
+COMMAND_ID="$(aws "${PROFILE_ARGS[@]}" ssm send-command \
+  --cli-input-json "file://$SSM_INPUT" \
+  --region "$AWS_REGION" \
   --query 'Command.CommandId' --output text)"
+rm -f "$SSM_INPUT"
 echo "SSM deployment command: $COMMAND_ID"
 for attempt in $(seq 1 90); do
   STATUS="$(aws "${PROFILE_ARGS[@]}" ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \

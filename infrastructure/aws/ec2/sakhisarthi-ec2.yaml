@@ -6,9 +6,9 @@ Description: >-
 Parameters:
   InstanceType:
     Type: String
-    Default: t4g.medium
+    Default: t4g.small
     AllowedValues: [t4g.small, t4g.medium, t4g.large]
-    Description: t4g.medium (2 vCPU/4 GiB) is recommended for FastAPI, LangGraph and local PostgreSQL.
+    Description: t4g.small (2 vCPU/2 GiB) is the low-cost pilot default; monitor memory because PostgreSQL and the API share this host. Account-level Free Plan eligibility varies.
   UbuntuArm64Ami:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
@@ -331,22 +331,39 @@ Resources:
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
-          set -euxo pipefail
+          set -euo pipefail
           exec > >(tee -a /var/log/sakhisarthi-bootstrap.log) 2>&1
           export DEBIAN_FRONTEND=noninteractive
-          apt-get update
-          apt-get install -y ca-certificates curl gnupg jq awscli postgresql postgresql-contrib \
+          # Avoid concurrent apt-daily cache cleanup during first-boot package operations.
+          systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service || true
+          cat > /etc/apt/apt.conf.d/99sakhisarthi-cache.conf <<'APTCONF'
+          Dir::Cache::pkgcache "";
+          Dir::Cache::srcpkgcache "";
+          APTCONF
+          apt-get -o Acquire::Retries=3 update
+          apt-get install -y ca-certificates curl gnupg jq postgresql postgresql-contrib \
             python3.12 python3.12-venv python3.12-dev build-essential libpq-dev \
             unzip snapd ufw unattended-upgrades
+
+          # Install AWS CLI v2 from the official ARM64 bundle; Ubuntu's awscli package
+          # is not available in every Noble ARM64 repository mirror.
+          curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-aarch64.zip -o /tmp/awscliv2.zip
+          rm -rf /tmp/aws
+          unzip -q /tmp/awscliv2.zip -d /tmp
+          /tmp/aws/install --bin-dir /usr/local/bin --install-dir /usr/local/aws-cli
+          rm -rf /tmp/aws /tmp/awscliv2.zip
+
           systemctl enable --now postgresql
           systemctl enable --now snapd.socket || true
           snap install amazon-ssm-agent --classic || true
           systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
 
-          mkdir -p /etc/apt/keyrings
-          curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o /etc/apt/keyrings/caddy-stable-archive-keyring.gpg
+          install -d -m 0755 /usr/share/keyrings
+          curl -fsSL https://dl.cloudsmith.io/public/caddy/stable/gpg.key -o /tmp/caddy-stable.gpg.key
+          gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg /tmp/caddy-stable.gpg.key
+          chmod 644 /usr/share/keyrings/caddy-stable-archive-keyring.gpg
           curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > /etc/apt/sources.list.d/caddy-stable.list
-          apt-get update
+          apt-get -o Acquire::Retries=3 update
           apt-get install -y caddy
           mkdir -p /var/log/caddy
           chown -R caddy:caddy /var/log/caddy
@@ -373,6 +390,8 @@ Resources:
           DATABASE_USER=sakhisarthi
           DATABASE_PASSWORD=$DB_PASSWORD
           DATABASE_SSLMODE=disable
+          DATABASE_URL=postgresql+psycopg://sakhisarthi:$DB_PASSWORD@127.0.0.1:5432/sakhisarthi
+          LANGGRAPH_CHECKPOINT_URL=postgresql://sakhisarthi:$DB_PASSWORD@127.0.0.1:5432/sakhisarthi
           LANGGRAPH_CHECKPOINT_ENABLED=true
           AWS_REGION=${AWS::Region}
           AWS_BEDROCK_ENABLED=true

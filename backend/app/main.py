@@ -12,7 +12,7 @@ from fastapi import FastAPI, Depends, HTTPException, status, Query, UploadFile, 
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, StreamingResponse, Response
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, func, desc, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
@@ -443,11 +443,30 @@ def federation_workspace(db: Session = Depends(get_db), user: User = Depends(req
 
 @app.get("/health/ready")
 def health_ready(db: Session = Depends(get_db)):
+    """Report the actual database dialect and enforce the production schema."""
+    if settings.is_production and engine.dialect.name != "postgresql":
+        raise HTTPException(503, "Production requires PostgreSQL")
+
+    revision = None
     try:
         db.execute(select(1))
+        if settings.is_production:
+            revision = db.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one_or_none()
+            if revision != "0007_daily_member_availability":
+                raise HTTPException(503, "Database migrations are not at the expected release")
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(503, f"Database readiness check failed: {type(exc).__name__}")
-    return {"status": "ready", "database": "connected", "environment": settings.environment}
+
+    return {
+        "status": "ready",
+        "database": engine.dialect.name,
+        "migration": revision,
+        "environment": settings.environment,
+    }
 
 
 @app.post(settings.api_v1_prefix + "/auth/login", response_model=TokenResponse)

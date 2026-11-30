@@ -27,6 +27,13 @@ def _ensure_index(name: str, table: str, columns: list[str]):
 
 def upgrade():
     bind = op.get_bind()
+    # Alembic's default version table uses VARCHAR(32). This release ID is
+    # longer than 32 characters, so widen it before Alembic records revision 0006.
+    if bind.dialect.name == "postgresql":
+        op.execute(
+            "ALTER TABLE alembic_version "
+            "ALTER COLUMN version_num TYPE VARCHAR(128)"
+        )
     # The initial migration uses Base.metadata.create_all. On a fresh database
     # this already includes current ORM tables, while an older 0005 database
     # needs the objects created here. Keep this revision safe in both cases.
