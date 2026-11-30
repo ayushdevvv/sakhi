@@ -74,7 +74,7 @@ export default function App() {
   const login = async (email, password) => {
     setLoginLoading(true);
     try {
-      const result = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      const result = await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }), timeoutMs: 25000 });
       setToken(result.access_token);
       setTokenState(result.access_token);
       setUser(result.user);
@@ -131,13 +131,20 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const initialise = async () => {
-      setChecking(true);
+      // A successful login or registration already supplied the authenticated
+      // user. Do not issue a second /auth/me request and replace the workspace
+      // with a boot spinner while that duplicate request is pending.
+      if (user?.id) {
+        if (!cancelled) setChecking(false);
+        return;
+      }
       if (!token) {
         if (!cancelled) setChecking(false);
         return;
       }
+      setChecking(true);
       try {
-        const data = await api("/auth/me");
+        const data = await api("/auth/me", { timeoutMs: 15000 });
         if (cancelled) return;
         setUser(data);
         setLanguage(data.preferred_language || localStorage.getItem("sakhisarthi_language") || "en");
@@ -157,7 +164,7 @@ export default function App() {
     };
     initialise();
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, user?.id]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -463,7 +470,7 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount }) {
     if (invitePassword !== inviteConfirm) return notify("The passwords do not match.", "error");
     setInviteLoading(true);
     try {
-      await api("/auth/accept-invite", { method: "POST", body: JSON.stringify({ token: inviteToken, password: invitePassword }) });
+      await api("/auth/accept-invite", { method: "POST", body: JSON.stringify({ token: inviteToken, password: invitePassword }), timeoutMs: 25000 });
       window.history.replaceState({}, "", window.location.pathname);
       notify("Invitation accepted. Sign in with your email and new password.");
       setInvitePassword(""); setInviteConfirm("");
@@ -480,7 +487,7 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount }) {
         <form onSubmit={acceptInvite} className="form-stack"><label>New password<input type="password" minLength="12" autoComplete="new-password" value={invitePassword} onChange={e=>setInvitePassword(e.target.value)} required/></label><label>Confirm password<input type="password" minLength="12" autoComplete="new-password" value={inviteConfirm} onChange={e=>setInviteConfirm(e.target.value)} required/></label><Button type="submit" disabled={inviteLoading}>{inviteLoading?"Activating account…":"Accept invitation"}<ArrowRight size={16}/></Button></form>
         <p className="small-note">This one time invitation expires after three days. Do not forward the link.</p>
       </> : <><div className="login-form-top"><div className="eyebrow">WELCOME</div><h2>Sign in to SakhiSarthi</h2><p>Access your group's production workspace.</p></div>
-        <form onSubmit={e=>{e.preventDefault();onLogin(email,password);}} className="form-stack"><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><Button type="submit" disabled={loading}>{loading ? <><span className="button-spinner"/> Signing in…</> : <>Continue to workspace<ArrowRight size={16}/></>}</Button></form>
+        <form onSubmit={e=>{e.preventDefault();if(!loading) onLogin(email,password);}} className="form-stack"><label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} autoComplete="username" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" required/></label><Button type="submit" disabled={loading}>{loading ? <><span className="button-spinner"/> Signing in…</> : <>Continue to workspace<ArrowRight size={16}/></>}</Button></form>
         <p className="login-signup-prompt">New to SakhiSarthi? <button type="button" onClick={onCreateAccount}>Create an account</button></p>
       </>}
     </div></div>

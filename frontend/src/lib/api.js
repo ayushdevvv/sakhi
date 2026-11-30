@@ -26,30 +26,44 @@ export async function api(path, options = {}) {
   const headers = { ...(isFormData ? {} : { "Content-Type": "application/json" }), ...(requestOptions.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  let response;
+
   let timeoutId;
   const controller = timeoutMs ? new AbortController() : null;
   if (controller) timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+
   try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...requestOptions,
-      headers,
-      ...(controller && !requestOptions.signal ? { signal: controller.signal } : {}),
-    });
-  } catch (error) {
-    if (error?.name === "AbortError") {
-      throw new Error("SakhiSarthi did not respond in time. Please try again.");
+    let response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        ...requestOptions,
+        headers,
+        ...(controller && !requestOptions.signal ? { signal: controller.signal } : {}),
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        throw new Error("SakhiSarthi did not respond in time. Please try again.");
+      }
+      throw new Error("SakhiSarthi could not be reached. Check your internet connection and try again.");
     }
-    throw new Error("SakhiSarthi could not be reached. Check your internet connection and try again.");
+
+    const contentType = response.headers.get("content-type") || "";
+    let body;
+    try {
+      body = contentType.includes("application/json") ? await response.json() : await response.text();
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        throw new Error("SakhiSarthi did not finish responding in time. Please try again.");
+      }
+      throw new Error("SakhiSarthi returned an incomplete response. Please try again.");
+    }
+
+    if (!response.ok) {
+      throw new Error(safeServiceMessage(body?.detail, `We could not complete that request (${response.status}). Please try again.`));
+    }
+    return body;
   } finally {
     if (timeoutId) window.clearTimeout(timeoutId);
   }
-  const contentType = response.headers.get("content-type") || "";
-  const body = contentType.includes("application/json") ? await response.json() : await response.text();
-  if (!response.ok) {
-    throw new Error(safeServiceMessage(body?.detail, `We could not complete that request (${response.status}). Please try again.`));
-  }
-  return body;
 }
 
 export async function apiBlob(path, options = {}) {

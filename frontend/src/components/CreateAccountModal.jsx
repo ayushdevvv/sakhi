@@ -17,6 +17,7 @@ export default function CreateAccountModal({ onClose, notify, initialRole = "mem
 
   const submit = async event => {
     event.preventDefault();
+    if (saving) return;
     setSaving(true);
     try {
       const email = form.email.trim().toLowerCase();
@@ -29,6 +30,7 @@ export default function CreateAccountModal({ onClose, notify, initialRole = "mem
             group_name: null, state: form.state.trim() || null,
             district: form.district.trim() || null, message: form.message.trim() || null,
           }),
+          timeoutMs: 25000,
         });
         setSubmitted(true);
         notify?.("Your partner access request has been submitted for review.", "success");
@@ -43,11 +45,19 @@ export default function CreateAccountModal({ onClose, notify, initialRole = "mem
             group_name: form.requested_role === "leader" ? (form.group_name.trim() || form.organization_name.trim()) : null,
             state: form.state.trim() || null, district: form.district.trim() || null,
           }),
+          timeoutMs: 25000,
         });
         onRegistered?.(result);
       }
     } catch (error) {
-      notify?.(error.message || "We could not complete your request.", "error");
+      const message = error.message || "We could not complete your request.";
+      const mayHaveTimedOut = /did not respond|did not finish responding|could not be reached|incomplete response/i.test(message);
+      notify?.(
+        mayHaveTimedOut
+          ? `${message} If you were creating an account, try signing in before submitting again.`
+          : message,
+        "error",
+      );
     } finally {
       setSaving(false);
     }
