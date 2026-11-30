@@ -60,7 +60,7 @@ export default function LandingPage({ onJoin, loadingRole, error, directEntry = 
       <main id="home">
         <section className="landing-hero">
           <div className="landing-hero-copy">
-            <div className="landing-eyebrow"><span/> A SHARED WORKSPACE FOR WOMEN-LED ENTERPRISES</div>
+            <div className="landing-eyebrow"><span/> A SHARED WORKSPACE FOR WOMEN LED ENTERPRISES</div>
             <h1>Good work deserves a system that <em>works.</em></h1>
             <p className="landing-lede">
               From the first buyer order to every member’s earnings, SakhiSarthi brings

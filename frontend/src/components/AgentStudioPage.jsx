@@ -4,10 +4,10 @@ import { api, money } from "../lib/api.js";
 import { beginAudioCapture, transcribeWithAws } from "../lib/awsVoice.js";
 
 const workflows = [
-  ["full_order_review", "Full order-to-earnings review", "Run all six specialised agents in sequence."],
+  ["full_order_review", "Full order and earnings review", "Run all six specialised agents in sequence."],
   ["order_intake", "Order Intelligence", "Extract a buyer request into a draft and identify missing details."],
   ["costing", "Costing & Pricing", "Calculate costs deterministically and explain pricing risks."],
-  ["fairwork", "Fair Allocation", "Propose a capacity- and skill-aware task distribution."],
+  ["fairwork", "Fair Allocation", "Propose a capacity and skill aware task distribution."],
   ["production_rescue", "Production Coordination", "Assess delivery risk and recommend recovery options."],
   ["quality_review", "Quality Assurance", "Summarise checklist evidence for human inspection."],
   ["settlement_audit", "Earnings & Settlement", "Reconcile approved task quantities and agreed rates."],

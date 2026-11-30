@@ -1,6 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="116" fill="#123d33"/>
-  <path d="M256 103c-82 0-148 61-148 137 0 70 55 124 132 132v-66c-40-7-67-32-67-67 0-40 35-73 83-73s83 33 83 73c0 35-27 60-67 67v66c77-8 132-62 132-132 0-76-66-137-148-137z" fill="#f4f7f2"/>
-  <path d="M256 225c-21 0-38 17-38 38v115c0 21 17 38 38 38s38-17 38-38V263c0-21-17-38-38-38z" fill="#48b38a"/>
-  <path d="M142 354c33 49 70 73 114 73s81-24 114-73" fill="none" stroke="#d9a95b" stroke-width="18" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="bg" x1="70" y1="24" x2="436" y2="488" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2d9a6b"/>
+      <stop offset=".52" stop-color="#15553a"/>
+      <stop offset="1" stop-color="#092b1b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(0 322 -322 0 150 58)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="letters" x1="110" y1="145" x2="400" y2="380" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#d9f8e3"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="12" width="488" height="488" rx="132" fill="#07130c"/>
+  <rect x="25" y="25" width="462" height="462" rx="119" fill="url(#bg)" stroke="#b6edc8" stroke-opacity=".24" stroke-width="3"/>
+  <rect x="25" y="25" width="462" height="462" rx="119" fill="url(#glow)"/>
+  <path d="M126 355c34 57 78 86 130 86s96-29 130-86" fill="none" stroke="#d7b878" stroke-width="15" stroke-linecap="round" opacity=".95"/>
+  <text x="256" y="326" text-anchor="middle" fill="url(#letters)" font-family="Manrope,Arial,sans-serif" font-size="204" font-weight="900" letter-spacing="-27">SS</text>
+  <circle cx="390" cy="121" r="18" fill="#d7f4a8"/>
+  <circle cx="390" cy="121" r="31" fill="#d7f4a8" opacity=".13"/>
 </svg>

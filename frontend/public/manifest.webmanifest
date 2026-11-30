@@ -4,8 +4,8 @@
   "description": "Work, trust and transparent earnings for women's collective enterprises.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f5f7f5",
-  "theme_color": "#123d33",
+  "background_color": "#07130c",
+  "theme_color": "#07130c",
   "icons": [
     {
       "src": "/icons/sakhisarthi.svg",
