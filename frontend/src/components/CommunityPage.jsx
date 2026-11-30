@@ -51,29 +51,42 @@ export default function CommunityPage({ user, notify, onBack }) {
     setLoading(true);
     setPageError("");
     try {
-      const [feedData, workerData, profileData, passbookData, applicationData] = await Promise.all([
+      const results = await Promise.allSettled([
         api("/community/feed"), api("/community/workers"), api("/community/profile"), api("/community/passbook"), api("/community/applications"),
       ]);
-      setFeed(feedData || []);
-      setWorkers(workerData || []);
-      setProfile(profileData);
-      setPassbook(passbookData);
-      setApplications(applicationData || { incoming: [], outgoing: [] });
-      setProfileForm({
-        full_name: profileData.full_name || "", bio: profileData.bio || "",
-        city: profileData.city || "", state: profileData.state || "",
-        skills: (profileData.skills || []).join(", "),
-        available_for_work: Boolean(profileData.available_for_work),
-        profile_visible: profileData.profile_visible !== false,
-        sample_title: "", sample_url: "",
+      const [feedResult, workerResult, profileResult, passbookResult, applicationResult] = results;
+      if (feedResult.status === "fulfilled") setFeed(Array.isArray(feedResult.value) ? feedResult.value : []);
+      if (workerResult.status === "fulfilled") setWorkers(Array.isArray(workerResult.value) ? workerResult.value : []);
+      if (profileResult.status === "fulfilled") {
+        const profileData = profileResult.value && typeof profileResult.value === "object" ? profileResult.value : {};
+        setProfile(profileData);
+        setProfileForm({
+          full_name: profileData.full_name || user?.full_name || "", bio: profileData.bio || "",
+          city: profileData.city || "", state: profileData.state || "",
+          skills: (Array.isArray(profileData.skills) ? profileData.skills : []).join(", "),
+          available_for_work: Boolean(profileData.available_for_work),
+          profile_visible: profileData.profile_visible !== false,
+          sample_title: "", sample_url: "",
+        });
+      }
+      if (passbookResult.status === "fulfilled") setPassbook(passbookResult.value && typeof passbookResult.value === "object" ? passbookResult.value : {});
+      if (applicationResult.status === "fulfilled") setApplications({
+        incoming: Array.isArray(applicationResult.value?.incoming) ? applicationResult.value.incoming : [],
+        outgoing: Array.isArray(applicationResult.value?.outgoing) ? applicationResult.value.outgoing : [],
       });
-    } catch (error) {
-      setPageError(error.message || "Community data could not be loaded.");
-      notify?.(error.message || "Community data could not be loaded.", "error");
+      const failures = results.filter(item => item.status === "rejected");
+      if (failures.length === results.length) {
+        const message = failures[0]?.reason?.message || "Community data could not be loaded.";
+        setPageError(message);
+        notify?.(message, "error");
+      } else if (failures.length) {
+        setPageError("Some community sections are temporarily unavailable. The sections that loaded are still usable.");
+        notify?.("Some community sections could not be refreshed. You can continue with the sections that loaded.", "warning");
+      }
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [notify, user?.full_name]);
 
   useEffect(() => { refresh(); }, [refresh]);
 

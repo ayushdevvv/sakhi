@@ -39,6 +39,19 @@ function Modal({ title, subtitle, onClose, children, wide = false }) {
 function formatDate(value) { if (!value) return "Not set"; return new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }); }
 function initials(name = "Member") { return name.split(" ").map(x=>x[0]).slice(0,2).join("").toUpperCase(); }
 
+class ScreenErrorBoundary extends React.Component {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error, info) { console.error("SakhiSarthi page rendering failed", error, info); }
+  componentDidUpdate(previousProps) {
+    if (this.state.hasError && previousProps.resetKey !== this.props.resetKey) this.setState({ hasError: false });
+  }
+  render() {
+    if (this.state.hasError) return <main style={{ minHeight: "65vh", display: "grid", placeItems: "center", padding: 32, background: "#f5f8f5" }}><section style={{ maxWidth: 520, width: "100%", background: "white", border: "1px solid #dce8df", borderRadius: 22, padding: 30, boxShadow: "0 18px 50px rgba(22, 55, 38, .08)" }}><div style={{ color: "#14775c", fontWeight: 800, letterSpacing: ".12em", fontSize: 11 }}>SAKHISARTHI WORKSPACE</div><h1 style={{ color: "#14261d", fontSize: 26, margin: "12px 0 8px" }}>This page could not be displayed</h1><p style={{ color: "#617268", lineHeight: 1.65 }}>Your records have not been changed. Reload this page to try again. If this continues, return to your workspace and open another section.</p><button type="button" onClick={() => window.location.reload()} style={{ border: 0, borderRadius: 12, background: "#14775c", color: "white", padding: "12px 18px", fontWeight: 700, cursor: "pointer" }}>Reload workspace</button></section></main>;
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const [token, setTokenState] = useState(getToken());
   const [user, setUser] = useState(null);
@@ -254,7 +267,7 @@ export default function App() {
   }
 
   return <>
-    {content}
+    <ScreenErrorBoundary resetKey={`${user?.id || "public"}:${active}`}>{content}</ScreenErrorBoundary>
     {user && <SakhiGuide user={user} language={language} online={online} notify={notify}/>}
     {createAccountOpen && <CreateAccountModal key={accountInitialRole} onClose={() => setCreateAccountOpen(false)} notify={notify} initialRole={accountInitialRole} onRegistered={registered}/>}
     {toast && <div className={`toast toast-${toast.tone}`} role="status"><span>{toast.tone === "error" ? <AlertTriangle size={17}/> : <CheckCircle2 size={17}/>}</span>{toast.message}<button onClick={() => setToast(null)} aria-label="Dismiss"><X size={14}/></button></div>}
@@ -367,7 +380,7 @@ function SakhiGuide({ user, language, online, notify }) {
       const result = await api("/assistant/chat", {
         method: "POST",
         body: JSON.stringify({ message: question, language: responseLanguage }),
-        timeoutMs: 18000,
+        timeoutMs: 45000,
       });
       answer = result.reply || offlineGuideReply(question, responseLanguage);
       answerMode = result.reply ? "online" : "offline";
@@ -497,11 +510,17 @@ function LoginScreen({ onLogin, loading, notify, onCreateAccount }) {
 
 function Dashboard({ onNavigate, notify, user, language = "en" }) {
   const [data, setData] = useState(null); const [loading, setLoading] = useState(true);
-  const refresh = () => { setLoading(true); api("/dashboard").then(setData).catch(e=>notify(e.message,"error")).finally(()=>setLoading(false)); };
-  useEffect(refresh, []);
+  const refresh = () => {
+    setLoading(true);
+    return api("/dashboard")
+      .then(value => setData(value && typeof value === "object" ? value : {}))
+      .catch(error => notify(error.message || "The group overview could not be loaded.", "error"))
+      .finally(() => setLoading(false));
+  };
+  useEffect(() => { refresh(); }, []);
   const m = data?.metrics || {};
-  const orders = data?.orders || [];
-  const openTasks = data?.tasks_at_risk || [];
+  const orders = Array.isArray(data?.orders) ? data.orders : [];
+  const openTasks = Array.isArray(data?.tasks_at_risk) ? data.tasks_at_risk : [];
   const atRisk = Number(m.orders_at_risk || 0);
   const firstName = user?.full_name?.split(" ")[0] || (language === "hi" ? "सखी" : language === "kn" ? "ಸಖಿ" : "there");
   const greeting = language === "hi" ? <>नमस्ते, {firstName} जी</> : language === "kn" ? <>ನಮಸ್ಕಾರ, {firstName}</> : `Namaste, ${firstName} Ji`;
@@ -542,10 +561,19 @@ function OrdersPage({ notify }) {
   const [form, setForm] = useState(emptyOrderForm);
   const emptyCostForm = { materials: "", labour: "", packaging: "", transport: "", overheads: "", wastage: "", margin: "" };
   const [costForm, setCostForm] = useState(emptyCostForm);
-  const refresh = () => {
+  const refresh = async () => {
     setLoading(true);
-    Promise.all([api("/orders"), api("/templates")]).then(([o,t]) => { setOrders(o); setTemplates(t); })
-      .catch(e => notify(e.message, "error")).finally(() => setLoading(false));
+    try {
+      const [ordersResult, templatesResult] = await Promise.allSettled([api("/orders"), api("/templates")]);
+      if (ordersResult.status === "fulfilled") setOrders(Array.isArray(ordersResult.value) ? ordersResult.value : []);
+      else notify(ordersResult.reason?.message || "Orders could not be loaded.", "error");
+      if (templatesResult.status === "fulfilled") setTemplates(Array.isArray(templatesResult.value) ? templatesResult.value : []);
+      else notify("Production templates are temporarily unavailable. You can still review recorded orders.", "warning");
+    } catch (error) {
+      notify(error?.message || "The order workspace could not be refreshed.", "error");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => { refresh(); }, []);
   const create = async e => {
@@ -609,7 +637,17 @@ function MembersPage({ notify }) {
   const [invitation, setInvitation] = useState(null);
   const emptyMemberForm = { full_name: "", email: "", phone: "", preferred_language: "", member_code: "", skills: "", capacity_per_day: "", available_hours_per_day: "" };
   const [form, setForm] = useState(emptyMemberForm);
-  const refresh = () => { setLoading(true); api("/members").then(setMembers).catch(error => notify(error.message, "error")).finally(() => setLoading(false)); };
+  const refresh = async () => {
+    setLoading(true);
+    try {
+      const rows = await api("/members");
+      setMembers(Array.isArray(rows) ? rows : []);
+    } catch (error) {
+      notify(error.message || "Member profiles could not be loaded.", "error");
+    } finally {
+      setLoading(false);
+    }
+  };
   useEffect(() => { refresh(); }, []);
   const toggleAvailability = async member => {
     try {
@@ -682,16 +720,30 @@ function MembersPage({ notify }) {
 
 
 function AllocationPage({ notify }) {
-  const [orders,setOrders]=useState([]);const [selected,setSelected]=useState("");const [days,setDays]=useState(0);const [proposal,setProposal]=useState(null);const [proposalTasks,setProposalTasks]=useState([]);const [loading,setLoading]=useState(false);
-  useEffect(()=>{api("/orders").then(rows=>{setOrders(rows);if(rows.length)setSelected(rows[0].id);}).catch(e=>notify(e.message,"error"));},[]);
-  const refreshProposal = async () => { if (!selected) return; try { const detail = await api(`/orders/${selected}`); setProposalTasks(detail.tasks || []); } catch (e) { notify(e.message,"error"); } };
+  const [orders,setOrders]=useState([]);const [selected,setSelected]=useState("");const [days,setDays]=useState(0);const [proposal,setProposal]=useState(null);const [proposalTasks,setProposalTasks]=useState([]);const [loading,setLoading]=useState(false);const [ordersLoading,setOrdersLoading]=useState(true);
+  const refreshOrders = async () => {
+    setOrdersLoading(true);
+    try {
+      const rows = await api("/orders");
+      const safeRows = Array.isArray(rows) ? rows : [];
+      setOrders(safeRows);
+      setSelected(current => current && safeRows.some(row => row.id === current) ? current : safeRows[0]?.id || "");
+    } catch (error) {
+      notify(error.message || "Orders could not be loaded for allocation.", "error");
+      setOrders([]);
+    } finally {
+      setOrdersLoading(false);
+    }
+  };
+  useEffect(()=>{refreshOrders();},[]);
+  const refreshProposal = async () => { if (!selected) return; try { const detail = await api(`/orders/${selected}`); setProposalTasks(Array.isArray(detail?.tasks) ? detail.tasks : []); } catch (e) { notify(e.message,"error"); } };
   const generate=async()=>{if(!selected)return;setLoading(true);try{const result=await api(`/orders/${selected}/allocations/generate?days_available=${days}`,{method:"POST"});setProposal(result);await refreshProposal();notify("A fair work proposal is ready. Each member must accept before the leader activates it.");}catch(e){notify(e.message,"error");}finally{setLoading(false);}};
   const approve=async()=>{try{const result=await api(`/orders/${selected}/allocations/approve`,{method:"POST"});notify(`${result.tasks_activated} tasks activated after member and leader approval.`);setProposal(null);setProposalTasks([]);}catch(e){notify(e.message,"error");}};
   const order=orders.find(o=>o.id===selected);
   return <><PageHeading eyebrow="WORK SHARING" title="Smart allocation" description="Build a capacity aware starting point. Review every assignment before it becomes active." action={<Button icon={WandSparkles} onClick={generate} disabled={!selected||!days||loading}>{loading?"Calculating…":"Generate allocation"}</Button>}/>
     <div className="notice notice-purple"><ShieldCheck size={20}/><div><strong>Fairness rules are visible and adjustable</strong><p>Skill fit, available hours, capacity, workload and work preferences are considered. Members accept; the leader approves.</p></div><Badge tone="purple">HUMAN APPROVAL REQUIRED</Badge></div>
-    <section className="panel allocation-config"><div className="form-row"><label>Order<select value={selected} onChange={e=>{setSelected(e.target.value);setProposal(null);setProposalTasks([]);}}>{orders.map(o=><option value={o.id} key={o.id}>{o.order_code} · {o.product_name} · {o.quantity} {o.unit}</option>)}</select></label><label>Planning window<select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={0}>Choose planning window</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={10}>10 days</option><option value={14}>14 days</option><option value={21}>21 days</option></select></label><div className="allocation-order-meta"><small>ORDER VOLUME</small><strong>{order?.quantity || 0} {order?.unit || "units"}</strong></div></div></section>
-    {proposal ? <><div className="allocation-result-grid"><div className="panel allocation-table-panel"><div className="panel-head"><div><h2>Proposed member allocation</h2><p>{proposal.proposal_task_count} proposed task assignments · {proposal.member_count} members</p></div><Badge tone={proposal.feasible?"green":"warning"}>{proposal.feasible?"Capacity covered":"Capacity gap"}</Badge></div><div className="table-wrap"><table><thead><tr><th>MEMBER</th><th>OPERATION</th><th>PLANNED UNITS</th><th>EST. EARNINGS</th><th>SKILL MATCH</th></tr></thead><tbody>{proposal.allocations?.map((a,i)=><tr key={i}><td><strong>{a.member_name}</strong></td><td>{a.operation}</td><td>{a.planned_quantity}</td><td>{money(a.estimated_earnings_paise)}</td><td><Badge tone={a.skill_match?"green":"warning"}>{a.skill_match?"Verified skill":"Review skill"}</Badge></td></tr>)}</tbody></table></div>{proposal.warnings?.map((w,i)=><div className="inline-warning" key={i}><AlertTriangle size={14}/>{w}</div>)}</div><div className="panel allocation-summary"><div className="summary-ring"><strong>{proposal.feasible?"100%":"Review"}</strong><small>capacity check</small></div><h3>Allocation review</h3><p>{proposal.feasible?"The proposed plan fits the selected capacity window.":"The order has a capacity gap. Review and resolve before approval."}</p><div className="summary-line"><span>Members involved</span><strong>{proposal.member_count}</strong></div><div className="summary-line"><span>Est. labour cost</span><strong>{money(proposal.total_estimated_labour_paise)}</strong></div><div className="summary-line"><span>Days available</span><strong>{proposal.days_available}</strong></div><div className="summary-line"><span>Members accepted</span><strong>{proposalTasks.filter(t=>t.member_accepted).length} / {proposalTasks.length}</strong></div><Button variant="secondary" icon={RefreshCw} onClick={refreshProposal}>Refresh member acceptance</Button><Button icon={Check} onClick={approve} disabled={!proposal.feasible || !proposalTasks.length || proposalTasks.some(t=>!t.member_accepted)}>Approve & activate</Button><small className="muted">Every assigned member must accept. The leader then approves the full allocation.</small></div></div></> : <div className="allocation-empty panel"><div className="allocation-illustration"><WandSparkles size={32}/></div><h2>Build the fairest workable plan</h2><p>Choose an order and planning window, then generate a proposed task split using verified skills and member capacity.</p><Button icon={WandSparkles} onClick={generate} disabled={!selected||!days||loading}>Generate smart allocation</Button></div>}
+    <section className="panel allocation-config"><div className="form-row"><label>Order<select value={selected} onChange={e=>{setSelected(e.target.value);setProposal(null);setProposalTasks([]);}} disabled={ordersLoading || !orders.length}><option value="">{ordersLoading ? "Loading orders…" : orders.length ? "Choose an order" : "No recorded orders"}</option>{orders.map(o=><option value={o.id} key={o.id}>{o.order_code} · {o.product_name} · {o.quantity} {o.unit}</option>)}</select></label><label>Planning window<select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={0}>Choose planning window</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={10}>10 days</option><option value={14}>14 days</option><option value={21}>21 days</option></select></label><div className="allocation-order-meta"><small>ORDER VOLUME</small><strong>{order?.quantity || 0} {order?.unit || "units"}</strong></div></div></section>
+    {ordersLoading ? <div className="panel allocation-empty"><span className="spinner-ring"/><h2>Loading recorded orders</h2><p>Allocation uses only orders saved in your group workspace.</p></div> : !orders.length ? <div className="panel allocation-empty"><div className="allocation-illustration"><ShoppingBag size={30}/></div><h2>Create an order before allocating work</h2><p>Once a buyer order is recorded, you can build a capacity aware proposal for members to review.</p></div> : proposal ? <><div className="allocation-result-grid"><div className="panel allocation-table-panel"><div className="panel-head"><div><h2>Proposed member allocation</h2><p>{proposal.proposal_task_count} proposed task assignments · {proposal.member_count} members</p></div><Badge tone={proposal.feasible?"green":"warning"}>{proposal.feasible?"Capacity covered":"Capacity gap"}</Badge></div><div className="table-wrap"><table><thead><tr><th>MEMBER</th><th>OPERATION</th><th>PLANNED UNITS</th><th>EST. EARNINGS</th><th>SKILL MATCH</th></tr></thead><tbody>{proposal.allocations?.map((a,i)=><tr key={i}><td><strong>{a.member_name}</strong></td><td>{a.operation}</td><td>{a.planned_quantity}</td><td>{money(a.estimated_earnings_paise)}</td><td><Badge tone={a.skill_match?"green":"warning"}>{a.skill_match?"Verified skill":"Review skill"}</Badge></td></tr>)}</tbody></table></div>{proposal.warnings?.map((w,i)=><div className="inline-warning" key={i}><AlertTriangle size={14}/>{w}</div>)}</div><div className="panel allocation-summary"><div className="summary-ring"><strong>{proposal.feasible?"100%":"Review"}</strong><small>capacity check</small></div><h3>Allocation review</h3><p>{proposal.feasible?"The proposed plan fits the selected capacity window.":"The order has a capacity gap. Review and resolve before approval."}</p><div className="summary-line"><span>Members involved</span><strong>{proposal.member_count}</strong></div><div className="summary-line"><span>Est. labour cost</span><strong>{money(proposal.total_estimated_labour_paise)}</strong></div><div className="summary-line"><span>Days available</span><strong>{proposal.days_available}</strong></div><div className="summary-line"><span>Members accepted</span><strong>{proposalTasks.filter(t=>t.member_accepted).length} / {proposalTasks.length}</strong></div><Button variant="secondary" icon={RefreshCw} onClick={refreshProposal}>Refresh member acceptance</Button><Button icon={Check} onClick={approve} disabled={!proposal.feasible || !proposalTasks.length || proposalTasks.some(t=>!t.member_accepted)}>Approve & activate</Button><small className="muted">Every assigned member must accept. The leader then approves the full allocation.</small></div></div></> : <div className="allocation-empty panel"><div className="allocation-illustration"><WandSparkles size={32}/></div><h2>Build the fairest workable plan</h2><p>Choose an order and planning window, then generate a proposed task split using verified skills and member capacity.</p><Button icon={WandSparkles} onClick={generate} disabled={!selected||!days||loading}>Generate smart allocation</Button></div>}
   </>;
 }
 
@@ -709,8 +761,9 @@ function RescuePage({ notify, onNavigate }) {
     api("/orders")
       .then(rows => {
         if (!current) return;
-        setOrders(rows);
-        const activeOrder = rows.find(order => order.status === "in_production") || rows[0];
+        const safeRows = Array.isArray(rows) ? rows : [];
+        setOrders(safeRows);
+        const activeOrder = safeRows.find(order => order.status === "in_production") || safeRows[0];
         if (activeOrder) setSelected(activeOrder.id);
       })
       .catch(error => { if (current) notify(error.message, "error"); })
@@ -793,17 +846,33 @@ function RescuePage({ notify, onNavigate }) {
 }
 
 function QualityPage({ notify }) {
-  const [inspections,setInspections]=useState([]);const [loading,setLoading]=useState(true);const [orders,setOrders]=useState([]);const [tasks,setTasks]=useState([]);const [show,setShow]=useState(false);const [form,setForm]=useState({task_id:"",submitted_quantity:"",remarks:""});
+  const [inspections,setInspections]=useState([]);const [loading,setLoading]=useState(true);const [tasks,setTasks]=useState([]);const [show,setShow]=useState(false);const [form,setForm]=useState({task_id:"",submitted_quantity:"",remarks:""});
   const [evidenceTask,setEvidenceTask]=useState("");const [evidenceFile,setEvidenceFile]=useState(null);const [imageReview,setImageReview]=useState(null);const [reviewing,setReviewing]=useState(false);
-  const refresh=()=>{setLoading(true);Promise.all([api("/quality/inspections"),api("/orders")]).then(([i,o])=>{setInspections(i);setOrders(o);}).catch(e=>notify(e.message,"error")).finally(()=>setLoading(false));};
-  useEffect(()=>{refresh();api("/orders").then(async rows=>{const details=await Promise.all(rows.map(o=>api(`/orders/${o.id}`)));setTasks(details.flatMap(d=>d.tasks.map(t=>({...t,order_code:d.order_code,product_name:d.product_name,order_id:d.id}))).filter(t=>t.completed_quantity>t.accepted_quantity));}).catch(()=>{});},[]);
+  const refresh=async()=>{
+    setLoading(true);
+    try {
+      const [inspectionResult, taskResult]=await Promise.allSettled([
+        api("/quality/inspections"),
+        api("/quality/eligible-tasks"),
+      ]);
+      if(inspectionResult.status==="fulfilled") setInspections(Array.isArray(inspectionResult.value)?inspectionResult.value:[]);
+      else notify(inspectionResult.reason?.message||"Inspection records could not be loaded.","error");
+      if(taskResult.status==="fulfilled") setTasks(Array.isArray(taskResult.value)?taskResult.value:[]);
+      else notify(taskResult.reason?.message||"Completed work awaiting inspection could not be loaded.","error");
+    } catch (error) {
+      notify(error?.message||"Quality records could not be refreshed.","error");
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(()=>{void refresh();},[]);
   const create=async e=>{e.preventDefault();try{await api(`/tasks/${form.task_id}/inspections`,{method:"POST",body:JSON.stringify({submitted_quantity:Number(form.submitted_quantity),checklist:{visual_check:true},remarks:form.remarks})});notify("Inspection submitted for human review.");setShow(false);refresh();}catch(e){notify(e.message,"error");}};
   const review=async (inspection,decision)=>{const accepted=decision==="accepted"?inspection.submitted_quantity:0;const rejected=inspection.submitted_quantity-accepted;try{await api(`/quality/inspections/${inspection.id}/review`,{method:"POST",body:JSON.stringify({accepted_quantity:accepted,rejected_quantity:rejected,result:decision==="accepted"?"accepted":"rework",remarks:decision==="accepted"?"Visual and checklist review passed":"Returned for correction"})});notify("Quality decision recorded. Accepted work is now reflected in the earnings ledger.");refresh();}catch(e){notify(e.message,"error");}};
-  const runImageReview=async e=>{e.preventDefault();if(!evidenceTask||!evidenceFile)return;setReviewing(true);setImageReview(null);try{const task=tasks.find(t=>t.id===evidenceTask);const formData=new FormData();formData.append("file",evidenceFile);const uploaded=await api(`/files?entity_type=task&entity_id=${encodeURIComponent(evidenceTask)}`,{method:"POST",body:formData});const result=await api("/agents/quality/inspect-image",{method:"POST",body:JSON.stringify({file_id:uploaded.id,order_id:task?.order_id||null,product_context:`${task?.product_name||"Product"} · ${task?.operation||"production"}`,checklist:[]})});setImageReview(result);notify("Photo review completed. An authorised inspector must make the quality decision.");}catch(error){notify(error.message,"error");}finally{setReviewing(false);}};
+  const runImageReview=async e=>{e.preventDefault();if(!evidenceTask||!evidenceFile)return;setReviewing(true);setImageReview(null);try{const task=tasks.find(t=>t.id===evidenceTask);const formData=new FormData();formData.append("file",evidenceFile);const uploaded=await api(`/files?entity_type=task&entity_id=${encodeURIComponent(evidenceTask)}`,{method:"POST",body:formData,timeoutMs:60000});const result=await api("/agents/quality/inspect-image",{method:"POST",body:JSON.stringify({file_id:uploaded.id,order_id:task?.order_id||null,product_context:`${task?.product_name||"Product"} · ${task?.operation||"production"}`,checklist:[]}),timeoutMs:90000});setImageReview(result);notify("Photo review completed. An authorised inspector must make the quality decision.");}catch(error){notify(error.message,"error");}finally{setReviewing(false);}};
   return <><PageHeading eyebrow="QUALITY AT SOURCE" title="Quality check" description="Inspect submitted work before accepted quantities enter member earnings." action={<Button icon={Plus} onClick={()=>{setForm({task_id:"",submitted_quantity:"",remarks:""});setShow(true);}} disabled={!tasks.length}>New inspection</Button>}/>
     <div className="notice notice-blue"><ShieldCheck size={19}/><div><strong>Quality decisions stay with your group.</strong><p>Photo notes can help spot concerns, but an authorised inspector makes the final acceptance or rework decision.</p></div></div>
     <section className="panel quality-ai-panel"><div className="panel-head"><div><h2>Photo review</h2><p>Upload a production photo to highlight possible issues for the inspector to check.</p></div><span className="badge">PHOTO CHECK</span></div><form className="quality-evidence-form" onSubmit={runImageReview}><label>Production task<select required value={evidenceTask} onChange={e=>setEvidenceTask(e.target.value)}><option value="">Select task and order context</option>{tasks.map(t=><option key={t.id} value={t.id}>{t.order_code} · {t.operation} · {t.completed_quantity-t.accepted_quantity} units awaiting inspection</option>)}</select></label><label>Product evidence image<input type="file" accept="image/jpeg,image/png,image/webp" required onChange={e=>setEvidenceFile(e.target.files?.[0]||null)}/></label><button className="btn btn-primary" type="submit" disabled={reviewing||!evidenceTask||!evidenceFile}>{reviewing?<><span className="button-spinner"/> Analysing image…</>:<><Sparkles size={15}/> Run AI evidence review</>}</button></form>{imageReview&&<div className="quality-ai-result"><div className="quality-ai-result-head"><strong>Visual review · {imageReview.confidence||"unrated"} confidence</strong><span className="badge badge-warning">Human inspection required</span></div><div className="quality-ai-observations"><div><small>Visible observations</small>{(imageReview.visual_observations||[]).map((x,i)=><p key={i}>{typeof x==="string"?x:JSON.stringify(x)}</p>)}</div><div><small>Suspected defects</small>{(imageReview.suspected_defects||[]).length?(imageReview.suspected_defects||[]).map((x,i)=><p key={i}><strong>{x.issue||"Observation"}</strong> · {x.severity||"unrated"}<br/>{x.evidence||"Evidence not specified"}</p>):<p>No suspected defect was returned. This is not a quality pass.</p>}</div></div><p className="small-note">{(imageReview.limitations||[]).join(" · ")}</p></div>}</section>
-    <div className="qc-grid">{inspections.map((i,index)=><div className="qc-card panel" key={i.id}><div className={`qc-art qc-art-${index%3}`}><Package size={24}/><strong>{i.order_id.slice(0,7).toUpperCase()}</strong></div><div className="qc-card-head"><div><small>INSPECTION RECORD</small><h3>{i.result.replaceAll("_"," ")}</h3></div><Badge tone={i.result==="pending"?"warning":i.result==="accepted"?"green":"orange"}>{i.result}</Badge></div><div className="qc-stats"><div><small>Submitted</small><strong>{i.submitted_quantity}</strong></div><div><small>Accepted</small><strong>{i.accepted_quantity}</strong></div><div><small>Rejected</small><strong>{i.rejected_quantity}</strong></div></div><p className="qc-remarks">{i.remarks||"No reviewer remarks yet."}</p>{i.result==="pending"&&<div className="qc-actions"><Button variant="secondary" size="sm" onClick={()=>review(i,"rework")}>Flag for rework</Button><Button size="sm" onClick={()=>review(i,"accepted")}>Approve batch</Button></div>}</div>)}</div>
+    <div className="qc-grid">{inspections.map((i,index)=><div className="qc-card panel" key={i.id}><div className={`qc-art qc-art-${index%3}`}><Package size={24}/><strong>{String(i.order_id || i.id || "RECORD").slice(0,7).toUpperCase()}</strong></div><div className="qc-card-head"><div><small>INSPECTION RECORD</small><h3>{i.result.replaceAll("_"," ")}</h3></div><Badge tone={i.result==="pending"?"warning":i.result==="accepted"?"green":"orange"}>{i.result}</Badge></div><div className="qc-stats"><div><small>Submitted</small><strong>{i.submitted_quantity}</strong></div><div><small>Accepted</small><strong>{i.accepted_quantity}</strong></div><div><small>Rejected</small><strong>{i.rejected_quantity}</strong></div></div><p className="qc-remarks">{i.remarks||"No reviewer remarks yet."}</p>{i.result==="pending"&&<div className="qc-actions"><Button variant="secondary" size="sm" onClick={()=>review(i,"rework")}>Flag for rework</Button><Button size="sm" onClick={()=>review(i,"accepted")}>Approve batch</Button></div>}</div>)}</div>
     {!inspections.length&&!loading&&<div className="panel"><Empty icon={ClipboardCheck} title="No inspections submitted" text="Create an inspection from completed member work. Accepted quantities are the only ones that enter earnings."/></div>}
     {show&&<Modal title="Submit a quality inspection" subtitle="Choose completed work that has not yet been accepted." onClose={()=>setShow(false)}><form className="form-stack" onSubmit={create}><label>Production task<select required value={form.task_id} onChange={e=>setForm({...form,task_id:e.target.value})}><option value="">Select task</option>{tasks.map(t=><option value={t.id} key={t.id}>{t.order_code} · {t.operation} · {t.completed_quantity-t.accepted_quantity} awaiting inspection</option>)}</select></label><label>Quantity submitted<input type="number" min="1" required value={form.submitted_quantity} onChange={e=>setForm({...form,submitted_quantity:e.target.value})}/></label><label>Inspector notes<textarea rows="3" value={form.remarks} onChange={e=>setForm({...form,remarks:e.target.value})} placeholder="Describe the check performed…"/></label><div className="modal-actions"><Button variant="secondary" onClick={()=>setShow(false)}>Cancel</Button><Button type="submit">Submit inspection</Button></div></form></Modal>}
   </>;
@@ -823,21 +892,26 @@ function EarningsPage({ notify, user }) {
   const refresh = async () => {
     setLoading(true);
     setLoadError("");
-    const [ledgerResult, settlementResult, orderResult] = await Promise.allSettled([
-      api("/earnings"),
-      api("/settlements"),
-      api("/orders"),
-    ]);
-    if (ledgerResult.status === "fulfilled") setEarnings(ledgerResult.value);
-    else {
-      setEarnings(null);
-      setLoadError(ledgerResult.reason?.message || "The earnings ledger could not be loaded.");
+    try {
+      const [ledgerResult, settlementResult, orderResult] = await Promise.allSettled([
+        api("/earnings"),
+        api("/settlements"),
+        api("/orders"),
+      ]);
+      if (ledgerResult.status === "fulfilled") setEarnings(ledgerResult.value && typeof ledgerResult.value === "object" ? ledgerResult.value : {});
+      else {
+        setEarnings(null);
+        setLoadError(ledgerResult.reason?.message || "The earnings ledger could not be loaded.");
+      }
+      if (settlementResult.status === "fulfilled") setSettlements(Array.isArray(settlementResult.value) ? settlementResult.value : []);
+      else setSettlements([]);
+      if (orderResult.status === "fulfilled") setOrders(Array.isArray(orderResult.value) ? orderResult.value : []);
+      else setOrders([]);
+    } catch (error) {
+      setLoadError(error?.message || "The earnings workspace could not be refreshed.");
+    } finally {
+      setLoading(false);
     }
-    if (settlementResult.status === "fulfilled") setSettlements(settlementResult.value);
-    else setSettlements([]);
-    if (orderResult.status === "fulfilled") setOrders(orderResult.value);
-    else setOrders([]);
-    setLoading(false);
   };
   useEffect(() => { void refresh(); }, []);
 
@@ -957,23 +1031,24 @@ function EarningsPage({ notify, user }) {
 }
 
 function InventoryPage({ notify }) {
-  const [items,setItems]=useState([]);const [movement,setMovement]=useState(null);const [qty,setQty]=useState("");const [notes,setNotes]=useState("");const refresh=()=>api("/inventory").then(setItems).catch(e=>notify(e.message,"error"));useEffect(() => { refresh(); }, []);
+  const [items,setItems]=useState([]);const [movement,setMovement]=useState(null);const [qty,setQty]=useState("");const [notes,setNotes]=useState("");const [loading,setLoading]=useState(true);
+  const refresh=async()=>{setLoading(true);try{const rows=await api("/inventory");setItems(Array.isArray(rows)?rows:[]);}catch(e){notify(e.message||"Inventory could not be loaded.","error");}finally{setLoading(false);}};useEffect(() => { refresh(); }, []);
   const save=async e=>{e.preventDefault();try{await api("/inventory/movements",{method:"POST",body:JSON.stringify({item_id:movement.id,movement_type:movement.type,quantity_milli:Math.round(Number(qty)*1000),notes})});notify("Stock movement recorded.");setMovement(null);refresh();}catch(e){notify(e.message,"error");}};
-  return <><PageHeading eyebrow="MATERIAL CUSTODY" title="Materials & stock" description="Track what was purchased, issued, returned, consumed and lost." action={<Button icon={RefreshCw} variant="secondary" onClick={refresh}>Refresh stock</Button>}/><div className="stat-grid stat-grid-three"><Stat label="Material lines" value={items.length} note="Tracked stock items" icon={Package} tone="purple"/><Stat label="Low stock alerts" value={items.filter(x=>x.low_stock).length} note="At or below reorder level" icon={AlertTriangle} tone="orange"/><Stat label="Movement control" value="Enabled" note="Every change has an actor" icon={ShieldCheck} tone="green"/></div><section className="panel"><div className="panel-head"><div><h2>Inventory register</h2><p>Available stock and reorder thresholds</p></div></div><div className="table-wrap"><table><thead><tr><th>MATERIAL</th><th>AVAILABLE</th><th>REORDER LEVEL</th><th>UNIT COST</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{items.map(i=><tr key={i.id}><td><strong>{i.name}</strong></td><td>{i.quantity.toLocaleString("en-IN")} {i.unit}</td><td>{i.reorder_level} {i.unit}</td><td>{money(i.unit_cost_paise)} / {i.unit}</td><td><Badge tone={i.low_stock?"warning":"green"}>{i.low_stock?"Reorder":"Healthy"}</Badge></td><td><button className="text-link" onClick={()=>{setMovement({...i,type:"receive"});setQty("");}}>Record movement <ChevronRight size={14}/></button></td></tr>)}</tbody></table></div></section>{movement&&<Modal title={`Record ${movement.name} movement`} subtitle="This action updates stock and creates an auditable inventory movement." onClose={()=>setMovement(null)}><form className="form-stack" onSubmit={save}><label>Movement type<select value={movement.type} onChange={e=>setMovement({...movement,type:e.target.value})}><option value="receive">Receive stock</option><option value="issue">Issue to production</option><option value="return">Return unused stock</option><option value="waste">Record wastage</option></select></label><label>Quantity ({movement.unit})<input type="number" min="0.001" step="0.001" value={qty} onChange={e=>setQty(e.target.value)} required/></label><label>Reference / note<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows="2"/></label><div className="modal-actions"><Button variant="secondary" onClick={()=>setMovement(null)}>Cancel</Button><Button type="submit">Save movement</Button></div></form></Modal>}</>;
+  return <><PageHeading eyebrow="MATERIAL CUSTODY" title="Materials & stock" description="Track what was purchased, issued, returned, consumed and lost." action={<Button icon={RefreshCw} variant="secondary" onClick={refresh}>Refresh stock</Button>}/><div className="stat-grid stat-grid-three"><Stat label="Material lines" value={items.length} note="Tracked stock items" icon={Package} tone="purple"/><Stat label="Low stock alerts" value={items.filter(x=>x.low_stock).length} note="At or below reorder level" icon={AlertTriangle} tone="orange"/><Stat label="Movement control" value="Enabled" note="Every change has an actor" icon={ShieldCheck} tone="green"/></div><section className="panel"><div className="panel-head"><div><h2>Inventory register</h2><p>Available stock and reorder thresholds</p></div></div><div className="table-wrap"><table><thead><tr><th>MATERIAL</th><th>AVAILABLE</th><th>REORDER LEVEL</th><th>UNIT COST</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{items.map(i=><tr key={i.id}><td><strong>{i.name}</strong></td><td>{i.quantity.toLocaleString("en-IN")} {i.unit}</td><td>{i.reorder_level} {i.unit}</td><td>{money(i.unit_cost_paise)} / {i.unit}</td><td><Badge tone={i.low_stock?"warning":"green"}>{i.low_stock?"Reorder":"Healthy"}</Badge></td><td><button className="text-link" onClick={()=>{setMovement({...i,type:"receive"});setQty("");}}>Record movement <ChevronRight size={14}/></button></td></tr>)}</tbody></table>{loading&&<div className="skeleton large"/>}{!loading&&!items.length&&<Empty icon={Package} title="No inventory records" text="Material records will appear after your group adds stock items."/>}</div></section>{movement&&<Modal title={`Record ${movement.name} movement`} subtitle="This action updates stock and creates an auditable inventory movement." onClose={()=>setMovement(null)}><form className="form-stack" onSubmit={save}><label>Movement type<select value={movement.type} onChange={e=>setMovement({...movement,type:e.target.value})}><option value="receive">Receive stock</option><option value="issue">Issue to production</option><option value="return">Return unused stock</option><option value="waste">Record wastage</option></select></label><label>Quantity ({movement.unit})<input type="number" min="0.001" step="0.001" value={qty} onChange={e=>setQty(e.target.value)} required/></label><label>Reference / note<textarea value={notes} onChange={e=>setNotes(e.target.value)} rows="2"/></label><div className="modal-actions"><Button variant="secondary" onClick={()=>setMovement(null)}>Cancel</Button><Button type="submit">Save movement</Button></div></form></Modal>}</>;
 }
 
 function TemplatesPage({ notify }) {
   const emptySchema = { operations:[], materials:[], qc_checks:[], instructions:{} };
-  const [templates,setTemplates]=useState([]);const [show,setShow]=useState(false);const [editing,setEditing]=useState(null);const [name,setName]=useState("");const [category,setCategory]=useState("");const [unit,setUnit]=useState("");
+  const [templates,setTemplates]=useState([]);const [templatesLoading,setTemplatesLoading]=useState(true);const [show,setShow]=useState(false);const [editing,setEditing]=useState(null);const [name,setName]=useState("");const [category,setCategory]=useState("");const [unit,setUnit]=useState("");
   const [operationsText,setOperationsText]=useState(JSON.stringify(emptySchema.operations,null,2));const [materialsText,setMaterialsText]=useState("[]");const [checksText,setChecksText]=useState(JSON.stringify(emptySchema.qc_checks,null,2));const [instructionsText,setInstructionsText]=useState("{}");const [history,setHistory]=useState(null);const [saving,setSaving]=useState(false);
-  const refresh=()=>api("/templates").then(setTemplates).catch(e=>notify(e.message,"error"));useEffect(()=>{refresh();},[]);
+  const refresh=async()=>{setTemplatesLoading(true);try{const rows=await api("/templates");setTemplates((Array.isArray(rows)?rows:[]).map(template=>({...template,operations:Array.isArray(template.operations)?template.operations:[],materials:Array.isArray(template.materials)?template.materials:[],qc_checks:Array.isArray(template.qc_checks)?template.qc_checks:[]})));}catch(e){notify(e.message||"Production templates could not be loaded.","error");}finally{setTemplatesLoading(false);}};useEffect(()=>{refresh();},[]);
   const openCreate=()=>{setEditing(null);setName("");setCategory("");setUnit("");setOperationsText(JSON.stringify(emptySchema.operations,null,2));setMaterialsText("[]");setChecksText(JSON.stringify(emptySchema.qc_checks,null,2));setInstructionsText("{}");setShow(true);};
   const openVersion=async template=>{try{const detail=await api(`/templates/${template.id}`);const latest=detail.versions?.[0]?.schema||emptySchema;setEditing(template);setName(template.name);setCategory(template.category);setUnit(latest.unit||template.unit);setOperationsText(JSON.stringify(latest.operations||[],null,2));setMaterialsText(JSON.stringify(latest.materials||[],null,2));setChecksText(JSON.stringify(latest.qc_checks||[],null,2));setInstructionsText(JSON.stringify(latest.instructions||{},null,2));setShow(true);}catch(e){notify(e.message,"error");}};
   const save=async e=>{e.preventDefault();let schema;try{schema={unit,operations:JSON.parse(operationsText),materials:JSON.parse(materialsText),qc_checks:JSON.parse(checksText),instructions:JSON.parse(instructionsText)};if(!Array.isArray(schema.operations)||!Array.isArray(schema.materials)||!Array.isArray(schema.qc_checks)||typeof schema.instructions!=="object")throw new Error("Operations, materials and quality checks must be JSON arrays; instructions must be a JSON object.");}catch(error){notify(`Check template JSON: ${error.message}`,"error");return;}setSaving(true);try{if(editing){await api(`/templates/${editing.id}/versions`,{method:"POST",body:JSON.stringify(schema)});notify("New immutable production-template version created. Existing orders retain their snapshot.");}else{await api("/templates",{method:"POST",body:JSON.stringify({name,category,...schema})});notify("Production template created and version 1 recorded.");}setShow(false);refresh();}catch(error){notify(error.message,"error");}finally{setSaving(false);}};
   return <><PageHeading eyebrow="CONFIGURABLE ENTERPRISE ENGINE" title="Production templates" description="Define product-specific materials, work stages, skills, labour rates, QC checkpoints and instructions. Accepted orders keep their original template version." action={<Button icon={Plus} onClick={openCreate}>New template</Button>}/>
     <div className="template-principles"><div><strong>Versioned by design</strong><span>Template edits create a new version, never rewrite an accepted order.</span></div><div><strong>Category-aware</strong><span>Food, textiles, handicrafts and custom enterprise workflows.</span></div><div><strong>Auditable costing</strong><span>Labour rates are stored in paise; material costs can be sourced from supplier quotes.</span></div></div>
-    <div className="template-grid">{templates.map(t=><div className="template-card panel" key={t.id}><div className={`template-icon template-${t.category}`}><Package size={22}/></div><div className="template-category">{t.category.toUpperCase()} · VERSION {t.version}</div><h2>{t.name}</h2><p>{t.operations.length} production stages · {t.materials.length} materials · {t.qc_checks.length} quality checks</p><div className="template-stages">{t.operations.map((o,i)=><span key={i}>{o.name||o.operation}</span>)}</div><div className="template-footer"><span>Unit: {t.unit}</span><Badge tone="green">Active</Badge></div><div className="template-card-actions"><Button size="sm" variant="secondary" onClick={()=>api(`/templates/${t.id}`).then(setHistory).catch(e=>notify(e.message,"error"))}>Version history</Button><Button size="sm" onClick={()=>openVersion(t)}>Create version</Button></div></div>)}</div>
-    {!templates.length&&<div className="panel"><Empty icon={Boxes} title="No production templates" text="Create a food, textile, handicraft or custom template. New workspaces begin without sample templates."/></div>}
+    {templatesLoading?<div className="panel"><div className="skeleton large"/></div>:<div className="template-grid">{templates.map(t=><div className="template-card panel" key={t.id}><div className={`template-icon template-${t.category}`}><Package size={22}/></div><div className="template-category">{t.category.toUpperCase()} · VERSION {t.version}</div><h2>{t.name}</h2><p>{t.operations.length} production stages · {t.materials.length} materials · {t.qc_checks.length} quality checks</p><div className="template-stages">{t.operations.map((o,i)=><span key={i}>{o.name||o.operation}</span>)}</div><div className="template-footer"><span>Unit: {t.unit}</span><Badge tone="green">Active</Badge></div><div className="template-card-actions"><Button size="sm" variant="secondary" onClick={()=>api(`/templates/${t.id}`).then(setHistory).catch(e=>notify(e.message,"error"))}>Version history</Button><Button size="sm" onClick={()=>openVersion(t)}>Create version</Button></div></div>)}</div>}
+    {!templatesLoading&&!templates.length&&<div className="panel"><Empty icon={Boxes} title="No production templates" text="Create a food, textile, handicraft or custom template. New workspaces begin without sample templates."/></div>}
     {show&&<Modal title={editing?`New version · ${editing.name}`:"Create production template"} subtitle="Use JSON arrays so each product category can define its own materials, operations and quality checkpoints." onClose={()=>setShow(false)} wide><form className="form-stack template-editor-form" onSubmit={save}><div className="form-row"><label>Template name<input value={name} onChange={e=>setName(e.target.value)} required disabled={!!editing}/></label><label>Category<select required value={category} onChange={e=>setCategory(e.target.value)} disabled={!!editing}><option value="">Choose category</option><option value="textile">Textile & garments</option><option value="food">Food processing</option><option value="handicraft">Handicrafts</option><option value="other">Other enterprise</option></select></label><label>Output unit<input value={unit} onChange={e=>setUnit(e.target.value)} required placeholder="pieces, kg, packs…"/></label></div><div className="template-json-grid"><label>Production operations<textarea rows="10" value={operationsText} onChange={e=>setOperationsText(e.target.value)} spellCheck="false"/><small>Each operation needs name and positive rate_paise; can include skill and minutes_per_unit.</small></label><label>Bill of materials<textarea rows="10" value={materialsText} onChange={e=>setMaterialsText(e.target.value)} spellCheck="false"/><small>Define material name, unit, quantity_per_unit, wastage_pct and notes.</small></label><label>Quality checkpoints<textarea rows="8" value={checksText} onChange={e=>setChecksText(e.target.value)} spellCheck="false"/><small>Each check can include name, description, stage and acceptance criteria.</small></label><label>Work instructions<textarea rows="8" value={instructionsText} onChange={e=>setInstructionsText(e.target.value)} spellCheck="false"/><small>Can store multilingual instruction text and safety guidance.</small></label></div><div className="modal-actions"><Button variant="secondary" onClick={()=>setShow(false)}>Cancel</Button><Button type="submit" disabled={saving}>{saving?"Saving…":editing?"Create immutable version":"Create template"}</Button></div></form></Modal>}
     {history&&<Modal title="Template version history" subtitle={`${history.name} · historical schema snapshots`} onClose={()=>setHistory(null)} wide><div className="template-history-list">{history.versions.map(v=><div key={v.id} className="template-history-row"><div><strong>Version {v.version}</strong><small>{formatDate(v.created_at)} · {v.schema.operations?.length||0} operations · {v.schema.materials?.length||0} materials · {v.schema.qc_checks?.length||0} QC checks</small></div><Badge tone="blue">Immutable</Badge></div>)}</div></Modal>}
   </>;
@@ -981,7 +1056,18 @@ function TemplatesPage({ notify }) {
 
 function ReportsPage({ notify }) {
   const [summary,setSummary]=useState(null);const [publicData,setPublicData]=useState(null);const [stateData,setStateData]=useState(null);
-  const refresh=()=>Promise.all([api("/reports/summary"),api("/public-data/status"),api("/public-data/state-enterprises")]).then(([s,p,st])=>{setSummary(s);setPublicData(p);setStateData(st);}).catch(e=>notify(e.message,"error"));
+  const refresh=async()=>{
+    try {
+      const results=await Promise.allSettled([api("/reports/summary"),api("/public-data/status"),api("/public-data/state-enterprises")]);
+      if(results[0].status==="fulfilled") setSummary(results[0].value && typeof results[0].value === "object" ? results[0].value : {});
+      else notify(results[0].reason?.message||"Operational report is unavailable.","error");
+      if(results[1].status==="fulfilled") setPublicData(results[1].value && typeof results[1].value === "object" ? results[1].value : {});
+      if(results[2].status==="fulfilled") setStateData(results[2].value && typeof results[2].value === "object" ? results[2].value : {});
+      if(results.slice(1).some(item=>item.status==="rejected")) notify("Some reference data could not be loaded. Your operational report remains available.","warning");
+    } catch (error) {
+      notify(error?.message || "Reports could not be refreshed.", "error");
+    }
+  };
   useEffect(()=>{refresh();},[]);
   const leadingStates=(stateData?.records||[]).slice().sort((a,b)=>b.number_of_shg_enterprises-a.number_of_shg_enterprises).slice(0,10);
   return <><PageHeading eyebrow="ENTERPRISE INTELLIGENCE" title="Reports & insights" description="Measure performance using group records. Keep national context separate from local operating data." action={<Button icon={RefreshCw} variant="secondary" onClick={refresh}>Refresh reports</Button>}/>
@@ -1004,10 +1090,46 @@ const MEMBER_COPY = {
   kn: { workspace:"ನಿಮ್ಮ ಕಾರ್ಯಕ್ಷೇತ್ರ", connected:"ಸಂಪರ್ಕದಲ್ಲಿದೆ", offline:"ಆಫ್‌ಲೈನ್", greeting:"ನಮಸ್ಕಾರ", subtitle:"ಇಂದಿನ ನಿಮ್ಮ ಕೆಲಸದ ವಿವರ ಇಲ್ಲಿದೆ.", community:"ಸಮುದಾಯ", signout:"ಸೈನ್ ಔಟ್", assignment:"ಇಂದಿನ ಕೆಲಸ", loadingAssignments:"ಕೆಲಸ ಲೋಡ್ ಆಗುತ್ತಿದೆ…", noTask:"ಸಕ್ರಿಯ ಕೆಲಸವಿಲ್ಲ", completed:"ಪೂರ್ಣಗೊಂಡಿದೆ", remaining:"ಬಾಕಿ ಇದೆ", accept:"ಈ ಕೆಲಸವನ್ನು ಸ್ವೀಕರಿಸಿ", waitingLeader:"ನೀವು ಸ್ವೀಕರಿಸಿದ್ದೀರಿ. ಗುಂಪಿನ ನಾಯಕಿಯ ಅನುಮೋದನೆ ಬಾಕಿಯಿದೆ.", update:"ನನ್ನ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ", earnings:"ನಿಮ್ಮ ಅನುಮೋದಿತ ಆದಾಯ", paid:"ಪಾವತಿಸಲಾಗಿದೆ", pending:"ಬಾಕಿ", listen:"ನನ್ನ ಆದಾಯವನ್ನು ಕೇಳಿ", statement:"ಆದಾಯದ ವಿವರ ಕೇಳಿ", myWork:"ನನ್ನ ಕೆಲಸ", assignments:"ಕೆಲಸ ಮತ್ತು ಒಪ್ಪಿದ ದರಗಳು", private:"ಖಾಸಗಿ ದಾಖಲೆ", noWork:"ಇನ್ನೂ ಕೆಲಸ ದಾಖಲಾಗಿಲ್ಲ", noWorkText:"ನಿಮ್ಮ ಗುಂಪಿಗೆ ಸೇರಲು ಈ ಇಮೇಲ್‌ಗೆ ಆಹ್ವಾನ ಕಳುಹಿಸಲು ನಾಯಕಿಗೆ ತಿಳಿಸಿ. ಆಹ್ವಾನ ಸ್ವೀಕರಿಸಿದ ನಂತರ ಕೆಲಸ ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತದೆ.", availability:"ಇಂದಿನ ಲಭ್ಯತೆ", available:"ಇಂದು ಲಭ್ಯವಿದೆ", unavailable:"ಇಂದು ಲಭ್ಯವಿಲ್ಲ", capacityNotSet:"ಗುಂಪು ಇನ್ನೂ ಸಾಮರ್ಥ್ಯವನ್ನು ಹೊಂದಿಸಿಲ್ಲ", markAvailable:"ಲಭ್ಯವಿದೆ ಎಂದು ಗುರುತಿಸಿ", markUnavailable:"ಲಭ್ಯವಿಲ್ಲ ಎಂದು ಗುರುತಿಸಿ", help:"ಕೆಲಸದಲ್ಲಿ ಸಹಾಯ ಬೇಕೇ?", helpText:"ಸಾಮಗ್ರಿ ಕಡಿಮೆ ಇದ್ದರೆ ಅಥವಾ ವಿಳಂಬವಾಗುವ ಸಾಧ್ಯತೆ ಇದ್ದರೆ ಗುಂಪಿನ ನಾಯಕಿಗೆ ತಿಳಿಸಿ.", progressTitle:"ನನ್ನ ಪ್ರಗತಿಯನ್ನು ನವೀಕರಿಸಿ", completedSoFar:"ಇದುವರೆಗೆ ಪೂರ್ಣ", of:"ರಲ್ಲಿ", note:"ಟಿಪ್ಪಣಿ ಅಥವಾ ಅಡಚಣೆ", speak:"ಮಾತನಾಡಿ ದಾಖಲಿಸಿ", cancel:"ರದ್ದುಮಾಡಿ", save:"ಪ್ರಗತಿಯನ್ನು ಉಳಿಸಿ" }
 };
 
-function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, onCreateAccount, onCommunity, notify, online }) {
+function MemberPortal({ user, language, setLanguage, onLeaderMode, onSwitchWorkspace, notify, online }) {
   const copy=MEMBER_COPY[language]||MEMBER_COPY.en;
+  const [memberSection, setMemberSection] = useState("home");
   const [tasks,setTasks]=useState([]);const [earnings,setEarnings]=useState(null);const [selected,setSelected]=useState(null);const [qty,setQty]=useState("");const [note,setNote]=useState("");const [showProgress,setShowProgress]=useState(false);const [pendingSync,setPendingSync]=useState(0);const [rejectedSync,setRejectedSync]=useState([]);const [loading,setLoading]=useState(true);const [availableToday,setAvailableToday]=useState(null);const [availabilityProfile,setAvailabilityProfile]=useState(null);const [capacityDraft,setCapacityDraft]=useState("8");const [hoursDraft,setHoursDraft]=useState("4");const [savingAvailability,setSavingAvailability]=useState(false);const [voiceRecording,setVoiceRecording]=useState(false);const [voiceTranscribing,setVoiceTranscribing]=useState(false);const memberAudioRef=useRef(null);
-  const refresh=()=>{setLoading(true);if(!navigator.onLine){return Promise.all([getCachedMemberTasks(user.id),queuedCount(user.id),rejectedMutations(user.id)]).then(([cached,q,r])=>{setTasks(cached?.tasks||[]);setEarnings(null);setPendingSync(q);setRejectedSync(r);if(!cached)notify("No offline task snapshot is saved on this device yet. Connect once to sync your assignments.","info");}).finally(()=>setLoading(false));}return Promise.allSettled([api("/tasks/mine"),api("/earnings"),queuedCount(user.id),rejectedMutations(user.id)]).then(async results=>{const [taskResult,earningResult,queueResult,rejectedResult]=results;if(taskResult.status==="fulfilled"){setTasks(taskResult.value);void cacheMemberTasks(user.id,taskResult.value);}else{const cached=await getCachedMemberTasks(user.id);if(cached)setTasks(cached.tasks||[]);else notify(taskResult.reason?.message||"Your assignments could not be loaded.","error");}if(earningResult.status==="fulfilled")setEarnings(earningResult.value);else{setEarnings(null);notify(earningResult.reason?.message||"Earnings need a live connection.","info");}setPendingSync(queueResult.status==="fulfilled"?queueResult.value:0);setRejectedSync(rejectedResult.status==="fulfilled"?rejectedResult.value:[]);}).finally(()=>setLoading(false));};
+  const refresh=async()=>{
+    setLoading(true);
+    try {
+      if(!navigator.onLine){
+        const localResults=await Promise.allSettled([getCachedMemberTasks(user.id),queuedCount(user.id),rejectedMutations(user.id)]);
+        const [cachedResult,queueResult,rejectedResult]=localResults;
+        const cached=cachedResult.status==="fulfilled"?cachedResult.value:null;
+        setTasks(Array.isArray(cached?.tasks)?cached.tasks:[]);
+        setEarnings(null);
+        setPendingSync(queueResult.status==="fulfilled"?queueResult.value:0);
+        setRejectedSync(rejectedResult.status==="fulfilled"?rejectedResult.value:[]);
+        if(!cached) notify("No offline task snapshot is saved on this device yet. Connect once to sync your assignments.","info");
+        return;
+      }
+      const results=await Promise.allSettled([api("/tasks/mine"),api("/earnings"),queuedCount(user.id),rejectedMutations(user.id)]);
+      const [taskResult,earningResult,queueResult,rejectedResult]=results;
+      if(taskResult.status==="fulfilled"){
+        const taskRows=Array.isArray(taskResult.value)?taskResult.value:[];
+        setTasks(taskRows);
+        void cacheMemberTasks(user.id,taskRows).catch(()=>undefined);
+      }else{
+        const cachedResult=await Promise.allSettled([getCachedMemberTasks(user.id)]);
+        const cached=cachedResult[0].status==="fulfilled"?cachedResult[0].value:null;
+        if(cached&&Array.isArray(cached.tasks)) setTasks(cached.tasks);
+        else notify(taskResult.reason?.message||"Your assignments could not be loaded.","error");
+      }
+      if(earningResult.status==="fulfilled") setEarnings(earningResult.value&&typeof earningResult.value==="object"?earningResult.value:null);
+      else {setEarnings(null);notify(earningResult.reason?.message||"Earnings need a live connection.","info");}
+      setPendingSync(queueResult.status==="fulfilled"?queueResult.value:0);
+      setRejectedSync(rejectedResult.status==="fulfilled"?rejectedResult.value:[]);
+    } catch(error) {
+      notify(error?.message||"Your member workspace could not be refreshed.","error");
+    } finally {
+      setLoading(false);
+    }
+  };
   useEffect(() => { refresh(); }, [online]);
   useEffect(() => { api("/members/me/availability").then(result => { setAvailableToday(Boolean(result.available_today)); setAvailabilityProfile(result); }).catch(error => notify(error.message, "error")); }, [user.id]);
   useEffect(() => { const handler=()=>refresh();window.addEventListener("sakhisarthi-sync-complete",handler);return()=>window.removeEventListener("sakhisarthi-sync-complete",handler); }, []);

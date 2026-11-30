@@ -7,7 +7,20 @@ export default function SuppliersPage({ notify }) {
   const [supplierForm,setSupplierForm]=useState({name:"",contact_name:"",phone:"",location:""});
   const [quoteForm,setQuoteForm]=useState({supplier_id:"",material_name:"",unit:"",unit_price:"",minimum_quantity:"",lead_time_days:"",notes:""});
   const [material,setMaterial]=useState(""); const [quantity,setQuantity]=useState(""); const [comparison,setComparison]=useState(null); const [saving,setSaving]=useState(false);
-  const refresh=async()=>{setLoading(true);try{const [s,q]=await Promise.all([api("/suppliers"),api("/suppliers/quotes")]);setSuppliers(s);setQuotes(q);}catch(e){notify(e.message,"error");}finally{setLoading(false);}};
+  const refresh=async()=>{
+    setLoading(true);
+    try {
+      const [supplierResult,quoteResult]=await Promise.allSettled([api("/suppliers"),api("/suppliers/quotes")]);
+      if(supplierResult.status==="fulfilled") setSuppliers(Array.isArray(supplierResult.value)?supplierResult.value:[]);
+      else notify(supplierResult.reason?.message||"Supplier records could not be loaded.","error");
+      if(quoteResult.status==="fulfilled") setQuotes(Array.isArray(quoteResult.value)?quoteResult.value:[]);
+      else notify("Supplier quotations are temporarily unavailable. Your supplier register remains visible.","warning");
+    } catch(error) {
+      notify(error?.message||"Supplier records could not be refreshed.","error");
+    } finally {
+      setLoading(false);
+    }
+  };
   useEffect(()=>{refresh();},[]);
   const addSupplier=async e=>{e.preventDefault();setSaving(true);try{const created=await api("/suppliers",{method:"POST",body:JSON.stringify(supplierForm)});notify("Supplier record added.");setSupplierForm({name:"",contact_name:"",phone:"",location:""});await refresh();setQuoteForm(f=>({...f,supplier_id:created.id}));}catch(e){notify(e.message,"error");}finally{setSaving(false);}};
   const addQuote=async e=>{e.preventDefault();setSaving(true);try{await api("/suppliers/quotes",{method:"POST",body:JSON.stringify({...quoteForm,unit_price_paise:Math.round(Number(quoteForm.unit_price)*100),minimum_quantity:Number(quoteForm.minimum_quantity),lead_time_days:Number(quoteForm.lead_time_days)})});notify("Supplier quotation saved for comparison.");setQuoteForm(f=>({...f,material_name:"",unit_price:"",notes:""}));await refresh();}catch(e){notify(e.message,"error");}finally{setSaving(false);}};

@@ -23,7 +23,7 @@ const roles = [
   },
 ];
 
-export default function LandingPage({ onJoin, loadingRole, error, language = "en", setLanguage }) {
+export default function LandingPage({ onJoin, loadingRole = null, error = null, language = "en", setLanguage }) {
   const hi = language === "hi";
   const kn = language === "kn";
   const copy = hi ? {

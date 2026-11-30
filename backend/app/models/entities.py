@@ -177,7 +177,10 @@ class Order(Base):
 
 class ProductionTask(Base):
     __tablename__ = "production_tasks"
-    __table_args__ = (Index("ix_tasks_order_status", "order_id", "status"),)
+    __table_args__ = (
+        Index("ix_tasks_order_status", "order_id", "status"),
+        Index("ix_tasks_group_completed", "group_id", "completed_quantity", "accepted_quantity"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), nullable=False)
     group_id: Mapped[str] = mapped_column(ForeignKey("shg_groups.id"), nullable=False)

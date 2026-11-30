@@ -566,12 +566,24 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require_roles(
     tasks = db.scalars(select(ProductionTask).where(ProductionTask.group_id == group_id)).all()
     pending_payout = db.scalar(select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(LedgerEntry.group_id == group_id, LedgerEntry.entry_type == "earned")) or 0
     paid = abs(db.scalar(select(func.coalesce(func.sum(LedgerEntry.amount_paise), 0)).where(LedgerEntry.group_id == group_id, LedgerEntry.entry_type == "payout")) or 0)
+
+    # Batch related records so dashboard load stays bounded as the group grows.
+    tasks_by_order: dict[str, list[ProductionTask]] = defaultdict(list)
+    for task in tasks:
+        tasks_by_order[task.order_id].append(task)
+    template_ids = {order.template_id for order in active_orders if order.template_id}
+    templates_by_id = {row.id: row for row in db.scalars(select(ProductTemplate).where(ProductTemplate.id.in_(template_ids))).all()} if template_ids else {}
+    recent_buyer_ids = {order.buyer_id for order in orders[:6] if order.buyer_id}
+    buyers_by_id = {row.id: row for row in db.scalars(select(Buyer).where(Buyer.id.in_(recent_buyer_ids))).all()} if recent_buyer_ids else {}
+    task_user_ids = {task.assigned_user_id for task in tasks if task.assigned_user_id}
+    users_by_id = {row.id: row for row in db.scalars(select(User).where(User.id.in_(task_user_ids))).all()} if task_user_ids else {}
+
     progress_units = 0
     ordered = sum(o.quantity for o in active_orders)
     completion_by_order = {}
     for active_order in active_orders:
-        order_tasks = [t for t in tasks if t.order_id == active_order.id]
-        template_for_order = db.get(ProductTemplate, active_order.template_id) if active_order.template_id else None
+        order_tasks = tasks_by_order.get(active_order.id, [])
+        template_for_order = templates_by_id.get(active_order.template_id)
         operations = [str(op.get("name") or op.get("operation") or "") for op in (template_for_order.operations if template_for_order else [])]
         stage_ratios = []
         for operation in operations:
@@ -585,7 +597,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require_roles(
     group = db.get(SHGGroup, group_id)
     recent_orders = []
     for order in orders[:6]:
-        buyer = db.get(Buyer, order.buyer_id) if order.buyer_id else None
+        buyer = buyers_by_id.get(order.buyer_id)
         recent_orders.append({
             "id": order.id, "code": order.order_code, "product": order.product_name,
             "buyer": buyer.name if buyer else None, "quantity": order.quantity,
@@ -599,7 +611,7 @@ def dashboard(db: Session = Depends(get_db), user: User = Depends(require_roles(
                     "orders_at_risk": at_risk, "pending_earnings_paise": max(0, pending_payout - paid),
                     "pending_earnings_rupees": money_rupees(max(0, pending_payout - paid))},
         "orders": recent_orders,
-        "tasks_at_risk": [{"id": t.id, "operation": t.operation, "planned": t.planned_quantity, "completed": t.completed_quantity, "member": db.get(User, t.assigned_user_id).full_name if db.get(User, t.assigned_user_id) else "Member"} for t in tasks if t.completed_quantity < t.planned_quantity][:5],
+        "tasks_at_risk": [{"id": t.id, "operation": t.operation, "planned": t.planned_quantity, "completed": t.completed_quantity, "member": users_by_id.get(t.assigned_user_id).full_name if users_by_id.get(t.assigned_user_id) else "Member"} for t in tasks if t.completed_quantity < t.planned_quantity][:5],
     }
 
 
@@ -912,12 +924,29 @@ def list_orders(status_filter: str | None = Query(default=None, alias="status"),
     if status_filter:
         query = query.where(Order.status == status_filter)
     rows = db.scalars(query).all()
+    if not rows:
+        return []
+
+    # Load buyers, tasks and template snapshots in batches instead of issuing
+    # several database queries for every order in the register.
+    buyer_ids = {order.buyer_id for order in rows if order.buyer_id}
+    template_ids = {order.template_id for order in rows if order.template_id}
+    snapshot_ids = {order.template_version_id for order in rows if order.template_version_id}
+    order_ids = {order.id for order in rows}
+    buyers_by_id = {row.id: row for row in db.scalars(select(Buyer).where(Buyer.id.in_(buyer_ids))).all()} if buyer_ids else {}
+    templates_by_id = {row.id: row for row in db.scalars(select(ProductTemplate).where(ProductTemplate.id.in_(template_ids))).all()} if template_ids else {}
+    snapshots_by_id = {row.id: row for row in db.scalars(select(ProductTemplateVersion).where(ProductTemplateVersion.id.in_(snapshot_ids))).all()} if snapshot_ids else {}
+    tasks_by_order: dict[str, list[ProductionTask]] = defaultdict(list)
+    task_rows = db.scalars(select(ProductionTask).where(ProductionTask.order_id.in_(order_ids))).all()
+    for task in task_rows:
+        tasks_by_order[task.order_id].append(task)
+
     output = []
     for o in rows:
-        buyer = db.get(Buyer, o.buyer_id) if o.buyer_id else None
-        order_tasks = db.scalars(select(ProductionTask).where(ProductionTask.order_id == o.id)).all()
-        template = db.get(ProductTemplate, o.template_id) if o.template_id else None
-        snapshot = db.get(ProductTemplateVersion, o.template_version_id) if o.template_version_id else None
+        buyer = buyers_by_id.get(o.buyer_id)
+        order_tasks = tasks_by_order.get(o.id, [])
+        template = templates_by_id.get(o.template_id)
+        snapshot = snapshots_by_id.get(o.template_version_id)
         template_schema = snapshot.schema_json if snapshot else ({"operations": template.operations} if template else {})
         operations = [str(op.get("name") or op.get("operation") or "") for op in template_schema.get("operations", [])]
         ratios = [min(1.0, sum(t.accepted_quantity for t in order_tasks if t.operation == op) / max(1, o.quantity)) for op in operations]
@@ -964,6 +993,8 @@ def get_order(order_id: str, db: Session = Depends(get_db), user: User = Depends
     require_same_group(user, order.group_id)
     buyer = db.get(Buyer, order.buyer_id) if order.buyer_id else None
     tasks = db.scalars(select(ProductionTask).where(ProductionTask.order_id == order.id)).all()
+    assigned_ids = {task.assigned_user_id for task in tasks if task.assigned_user_id}
+    assigned_users = {row.id: row for row in db.scalars(select(User).where(User.id.in_(assigned_ids))).all()} if assigned_ids else {}
     return {"id": order.id, "order_code": order.order_code, "product_name": order.product_name, "category": order.category,
             "buyer_name": buyer.name if buyer else None, "quantity": order.quantity, "unit": order.unit,
             "deadline": order.deadline.isoformat() if order.deadline else None, "status": order.status,
@@ -971,7 +1002,7 @@ def get_order(order_id: str, db: Session = Depends(get_db), user: User = Depends
             "quote_paise": order.quote_paise, "target_margin_bps": order.target_margin_bps,
             "allocation_approved": order.allocation_approved,
             "tasks": [{"id": t.id, "operation": t.operation, "member_id": t.assigned_user_id,
-                       "member_name": db.get(User, t.assigned_user_id).full_name if db.get(User, t.assigned_user_id) else "Member",
+                       "member_name": assigned_users.get(t.assigned_user_id).full_name if assigned_users.get(t.assigned_user_id) else "Member",
                        "planned_quantity": t.planned_quantity, "completed_quantity": t.completed_quantity,
                        "accepted_quantity": t.accepted_quantity, "rate_paise": t.rate_paise, "status": t.status,
                        "approval_status": t.approval_status, "member_accepted": t.member_accepted} for t in tasks]}
@@ -1253,6 +1284,39 @@ def inventory_movement(payload: InventoryMovementIn, db: Session = Depends(get_d
     log_audit(db, user, "inventory.movement", "inventory_item", item.id, {"type": payload.movement_type, "quantity_milli": payload.quantity_milli})
     db.commit()
     return {"ok": True, "quantity": item.quantity_milli / 1000}
+
+
+@app.get(settings.api_v1_prefix + "/quality/eligible-tasks")
+def list_quality_eligible_tasks(db: Session = Depends(get_db), user: User = Depends(require_roles("inspector", "leader", "group_admin", "production_coordinator"))):
+    """Return all completed task quantities awaiting inspection in one group scoped query."""
+    group_id = group_scope(user)
+    rows = db.execute(
+        select(ProductionTask, Order)
+        .join(Order, Order.id == ProductionTask.order_id)
+        .where(
+            ProductionTask.group_id == group_id,
+            Order.group_id == group_id,
+            ProductionTask.completed_quantity > ProductionTask.accepted_quantity,
+        )
+        .order_by(desc(Order.created_at), ProductionTask.operation)
+    ).all()
+    return [
+        {
+            "id": task.id,
+            "order_id": order.id,
+            "order_code": order.order_code,
+            "product_name": order.product_name,
+            "operation": task.operation,
+            "planned_quantity": task.planned_quantity,
+            "completed_quantity": task.completed_quantity,
+            "accepted_quantity": task.accepted_quantity,
+            "rate_paise": task.rate_paise,
+            "status": task.status,
+            "approval_status": task.approval_status,
+            "member_accepted": task.member_accepted,
+        }
+        for task, order in rows
+    ]
 
 
 @app.get(settings.api_v1_prefix + "/quality/inspections")

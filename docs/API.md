@@ -45,6 +45,7 @@ Authentication: registration and invitation acceptance create or activate real a
 | GET | `/inventory` | Group inventory; authorised operational roles |
 | POST | `/inventory/movements` | Receive, issue, return, waste or adjust stock |
 | GET | `/quality/inspections` | Quality review queue; authorised inspector roles |
+| GET | `/quality/eligible-tasks` | Completed task quantities awaiting inspection in the current group |
 | POST | `/tasks/{task_id}/inspections` | Submit completed work for review |
 | POST | `/quality/inspections/{inspection_id}/review` | Human accept/rework/reject decision |
 | POST | `/rescue/simulate` | Calculate delivery-risk and recovery suggestions |

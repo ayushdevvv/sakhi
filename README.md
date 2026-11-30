@@ -1,261 +1,450 @@
 # SakhiSarthi
 
-**Work together. Earn fairly.**  
-An AWS-native operating system for women's self-help group (SHG) enterprises.
+## The operating system for women led self help group enterprises
 
-SakhiSarthi coordinates the journey from a buyer's request to production and transparent member earnings. It supports configurable food, textile, handicraft and other product workflows; leader, member, buyer, treasurer and inspector roles; and a six-agent LangGraph workflow with human approval gates.
+**From the first buyer commitment to every member's accepted work and earnings, SakhiSarthi gives a self help group one dependable place to plan, produce, verify and account for collective work.**
 
-## Premium workspace experience
+SakhiSarthi is a business operations platform for women led Self Help Groups and their enterprise networks. It connects buyer demand, transparent costing, fair work allocation, production coordination, quality evidence, member earnings and group approved settlement in one traceable workflow.
 
-The leader workspace uses a structured SaaS navigation system for orders, member operations, work allocation, delivery recovery, quality, earnings, stock, templates, suppliers, community and reports. Members have dedicated Overview, My work, My passbook and Community destinations. Rescue Lab runs the existing `/rescue/simulate` service against recorded order and member-capacity data; it does not create demo orders or reassign work. The floating Sakhi Assist supports typed and spoken questions in Hindi, Kannada and Indian English, with spoken replies controlled by the available language voice. The interface uses one fixed light appearance, readable forms, in-page loading indicators and a responsive layout. There is no dark-mode switch or demo-login mode; workspace access uses registered or invited accounts.
+The product is designed around a simple principle: technology should make the work visible, while the people doing the work retain authority over decisions that affect their livelihoods.
 
-## What the application does
+## 1. The problem
 
-- **Order intake:** turns buyer text, voice and files into a reviewable order draft; leaders confirm specifications and terms.
-- **Product templates:** versioned materials/BOM, production operations, required skills and quality checkpoints for different product categories.
-- **Costing and supplier sourcing:** deterministic material, labour, packaging, overhead, wastage and transport calculations; supplier quotes are evidence for human review.
-- **FairWork allocation:** proposes a skill-, capacity-, availability- and workload-aware distribution; the leader approves and members accept or request changes.
-- **Production coordination:** records task events, blockers, shortages and deadline risk; recovery suggestions never silently reassign work.
-- **Quality assurance:** tracks template-based inspections and photo evidence; AI can flag suspected issues, but an authorised human inspector accepts or rejects work.
-- **Earnings and settlement:** calculates member earnings from accepted quantities and agreed rates, maintains an append-only ledger, and prepares group-approved settlement proposals.
-- **Community:** worker profiles (private by default), work posts, hiring applications and member passbooks.
-- **Access and inclusion:** Kannada, Hindi and English UI foundations, multilingual voice input, spoken replies where a matching voice is available, and offline task capture/synchronisation.
+Many group enterprises coordinate orders through a mixture of phone calls, paper registers, spreadsheets and messaging groups. This creates operational gaps that become more costly as order volume grows.
 
-Production accounts start empty. New groups receive no fabricated buyers, orders, members, tasks or earnings. Every workspace requires a registered account and a valid sign-in or invitation.
+• A buyer request can reach the group without a complete product specification, confirmed quantity or reliable delivery date.
 
-## AWS architecture
+• Material, labour, packaging, transport and overhead costs can be recorded separately, making the real cost and margin difficult to explain.
 
-The supported low-cost deployment uses AWS for frontend hosting, compute, AI inference, database hosting, object storage, voice, secrets, access control and observability.
+• Work may be distributed informally without a consistent view of member skills, available capacity or existing commitments.
 
-| AWS service | Where SakhiSarthi uses it | Why it is used |
-|---|---|---|
-| **AWS Amplify Hosting** | React + Vite PWA frontend | Git-connected builds, deployment history, HTTPS hosting and environment-specific frontend configuration. The monorepo app root is `frontend`. |
-| **Amazon EC2 (Graviton)** | FastAPI, LangGraph, PostgreSQL and Caddy on one Ubuntu host | Low-cost, continuously running API and agent orchestration. Current pilot default is `t4g.small` (2 vCPU / 2 GiB); monitor memory because API and PostgreSQL share the instance. Account-level Free Plan eligibility is determined by AWS, not this repository. |
-| **Amazon EBS gp3 (encrypted)** | EC2 root volume containing PostgreSQL data and application runtime | Encrypted persistent block storage attached to the EC2 instance. PostgreSQL is local and is not exposed on the public network. |
-| **Amazon Bedrock – Amazon Nova Lite** | Order extraction, contextual agent reasoning and image-evidence review | Managed foundation-model inference. The configured model ID is `apac.amazon.nova-lite-v1:0`. It is invoked by the backend through the EC2 IAM role; no Groq/OpenAI key is used. The APAC inference profile may route across supported APAC Regions; do not describe it as India-only data residency. |
-| **Amazon S3** | Private order files, photos, audio, transcripts, release archives and database backups | Durable object storage with public-access blocks, server-side encryption and lifecycle expiry for temporary voice and deployment objects. The browser never receives S3 credentials. |
-| **Amazon Transcribe** | Speech-to-text for member voice updates | Converts supported regional-language recordings to text. Transcripts remain drafts until the member reviews/confirms the interpreted task update. |
-| **Amazon Polly** | Spoken member statements and instructions | Text-to-speech for supported Hindi and Indian-English voices. Sakhi Assist can also use a Kannada voice installed on the visitor’s device/browser; availability depends on that device. |
-| **AWS Secrets Manager** | JWT signing secret and PostgreSQL password | CloudFormation generates secrets; the EC2 instance role retrieves them at bootstrap. Values are written to a root-owned, group-readable service environment file. |
-| **AWS IAM instance profile** | Runtime identity for EC2 | Gives the backend temporary AWS credentials for Bedrock, S3, Transcribe, Polly, Secrets Manager and Systems Manager. No permanent AWS access keys are stored in application code or Amplify. |
-| **AWS Systems Manager (SSM)** | Session Manager and Run Command | Browser-based server administration and release deployment without public SSH being required. The instance must be an Online managed node. |
-| **Amazon CloudWatch** | API, Caddy and PostgreSQL logs | Central log groups and operational troubleshooting. The CloudWatch Agent runs on EC2. |
-| **Amazon SES (optional)** | Invitation emails | Enabled only after a sender identity is verified and SES sending access is available. Otherwise invite links can be handled through the configured non-email flow. |
-| **AWS CloudFormation** | VPC, subnet, route, security group, Elastic IP, EC2, IAM, S3, secrets and log groups | Repeatable infrastructure as code. The supplied template is `infrastructure/aws/ec2/sakhisarthi-ec2.yaml`. |
-| **Amazon VPC + Internet Gateway + Security Groups** | Network boundary for the EC2 host | HTTP/HTTPS ingress only by default; PostgreSQL remains bound to localhost. SSH ingress is omitted unless a specific CIDR is configured. |
+• Production progress, material shortages and delivery risks are difficult to connect to the original buyer promise.
 
-### Why this low-cost topology
+• Quality checks can happen outside the work record, leaving uncertainty about which completed units are eligible for earnings.
 
-For the hackathon/pilot, one EC2 instance runs FastAPI, LangGraph and PostgreSQL; Amplify hosts the frontend; managed AWS services handle model inference, voice, storage, secrets and logs. It intentionally avoids separate always-on RDS, ECS/Fargate, an Application Load Balancer and a NAT Gateway.
+• Members may not have a clear personal view of assigned work, agreed rates, accepted quantities, approved earnings and payments.
 
-This is a **single-node pilot, not a high-availability production architecture**. An EC2 failure affects both API and database until recovery. Daily PostgreSQL custom-format backups are sent to private S3. For a commercial multi-group rollout, move PostgreSQL to managed RDS with point-in-time recovery/Multi-AZ, separate API/worker capacity, and complete a security and disaster-recovery review.
+SakhiSarthi connects these stages so that the group can explain what was promised, what was produced, what passed inspection and what each member is owed.
 
-## Six coordinated agents
+## 2. The solution
 
-| Agent | Role | Deterministic / human boundary |
-|---|---|---|
-| Order Intelligence | Extracts product, quantity, dates, buyer details and missing specifications | Creates a draft; leader confirms order terms. |
-| Costing & Pricing | Explains cost drivers and pricing risks | Python calculates amounts; leader approves quote. |
-| FairWork Allocation | Recommends assignments based on skills, availability and capacity | Optimiser produces a proposal; leader approval and member acceptance required. |
-| Production Coordination | Interprets progress, blockers and deadline risk | Backend records confirmed events; proposed recovery does not silently reassign work. |
-| Quality Assurance | Organises checklist/photo evidence and flags suspected defects | Human inspector decides product acceptance or rejection. |
-| Earnings & Settlement | Explains task-linked earnings and settlement proposals | Integer-paise ledger calculations are deterministic; authorised group members approve settlement. No agent transfers money. |
+SakhiSarthi turns an order into a governed operating record.
 
-Agents are LangGraph nodes using explicit backend tools and structured outputs. They do not receive direct database-write or payout authority.
+1. **Capture demand.** A leader records a buyer order or turns a buyer message, voice note or supported document into an editable draft.
+2. **Understand the economics.** The costing service calculates production cost and a recommended quote from explicit inputs. The group can inspect every component and margin assumption.
+3. **Plan fair work.** The allocation engine considers verified skills, member capacity and the production window. It returns a proposal for review.
+4. **Coordinate production.** Members accept their work, record progress and raise blockers. Leaders can inspect delays and recovery options.
+5. **Verify quality.** Checklist and image evidence can help an inspector identify concerns. An authorised human makes the acceptance or rework decision.
+6. **Account for earnings.** Accepted quantities and agreed rates feed the member ledger. A settlement is prepared for group approval and later payment reconciliation.
+7. **Share the right view.** Members see their own work and earnings. Buyers see their own orders. Federation users see permitted network level information.
 
-## Repository layout
+## 3. Who uses SakhiSarthi
+
+### Group leader and authorised operations team
+
+The group workspace supports order intake, buyer records, production templates, true cost calculation, supplier quotations, member directory, capacity planning, allocation, inventory, production coordination, quality review, earnings, settlements, audit history, reports and community access.
+
+Access to each action is controlled by role and group membership. Leaders and authorised operational roles can manage the records needed to deliver group orders.
+
+### Member
+
+The member workspace is focused on personal daily work. It includes an overview, assigned work, progress updates, personal passbook, daily availability and the community. A member sees their own earnings rather than the group ledger.
+
+A member who has not yet joined a group can create an account, then ask the leader to invite the same email address. Group assignments and agreed rates become visible after the invitation and group relationship are established.
+
+### Buyer
+
+The buyer workspace displays orders associated with the authenticated buyer account. It gives a view of product, quantity, delivery commitment, production progress and recorded status.
+
+Buyer access is activated through the reviewed account process. A buyer does not receive access to unrelated group or member records.
+
+### Federation administrator
+
+The federation workspace presents permitted aggregate network information. Member level earnings remain private. Cross group access is not inferred from a role label alone.
+
+## 4. Product capabilities
+
+### Order Intelligence
+
+• Accepts typed buyer requirements, supported voice input and supported order documents.
+
+• Extracts only information supported by the request and identifies missing fields.
+
+• Keeps the result as a draft until a leader checks product, buyer, quantity, unit, specifications and deadline.
+
+• Does not accept an order, commit a price or send a quote.
+
+### TrueCost and Pricing
+
+• Records materials, labour, packaging, transport, overheads and wastage.
+
+• Calculates totals using integer paise to avoid floating point rounding errors in money values.
+
+• Calculates a target quote from a clearly recorded margin assumption.
+
+• Preserves costing versions and makes missing assumptions visible.
+
+• Shows supplier quotations as evidence. A supplier quote is not silently inserted into a costing calculation.
+
+### FairWork allocation
+
+• Uses member declared capacity, available time and verified skills.
+
+• Produces an explainable proposal rather than silently assigning tasks.
+
+• Requires the relevant member acceptance and authorised leader approval before the allocation becomes active.
+
+• Keeps unverified skill declarations separate from verified skills.
+
+### Production coordination
+
+• Records task quantities and progress against the accepted production plan.
+
+• Highlights remaining work and delivery risk.
+
+• Uses a deterministic recovery calculation to show possible next steps.
+
+• Does not reassign work or mark production complete without the required human action.
+
+### Inventory and supplier records
+
+• Tracks group inventory and stock movements.
+
+• Maintains supplier records and quotations entered by the group.
+
+• Allows material and quantity comparison without assuming that a quotation is current or approved.
+
+### Quality assurance
+
+• Uses product template checklists and submitted inspection records.
+
+• Supports private image evidence and a guided visual review for suspected findings.
+
+• Makes it clear that model observations are not a quality pass.
+
+• Requires an authorised inspector to accept, reject or request rework.
+
+### Member earnings and settlement
+
+• Calculates member earnings from accepted task quantities and agreed rates.
+
+• Keeps an auditable ledger and uses adjustment entries for corrections rather than rewriting prior financial history.
+
+• Prepares a settlement draft for group approval.
+
+• Records an external payment reference after a real payout is completed.
+
+• Does not initiate a bank transfer, UPI transfer or other payment rail.
+
+### Community and opportunity network
+
+• Provides a community feed for work showcases, availability and hiring needs.
+
+• Offers member profiles, skill discovery and applications.
+
+• Keeps profile and passbook data subject to account and privacy permissions.
+
+• Starts with member submitted content rather than fabricated community activity.
+
+### Multilingual and low connectivity support
+
+• Supports English, Hindi and Kannada interface preferences.
+
+• Supports Hindi, Kannada and Indian English transcription through the configured speech service.
+
+• Supports spoken Hindi and Indian English statements. Kannada statements remain available as text because the configured Polly voice path does not provide a Kannada voice.
+
+• Stores eligible member progress updates locally when offline and synchronises them when the connection returns.
+
+• Keeps conflicted offline updates visible for review rather than silently adding them to the official record.
+
+## 5. Responsible intelligence architecture
+
+SakhiSarthi uses a six stage LangGraph workflow. Each stage has a clear purpose and limited authority.
+
+1. **Order Intelligence.** Extracts a buyer request into an editable draft and highlights missing terms.
+2. **Costing and Pricing.** Explains deterministic production cost and quote calculations.
+3. **Fair Allocation.** Explains the skill and capacity constrained allocation proposal.
+4. **Production Coordination.** Interprets progress, bottlenecks and delivery risk.
+5. **Quality Assurance.** Organises checklist and image evidence into possible findings for inspection.
+6. **Earnings and Settlement.** Explains earnings derived from accepted work and agreed rates.
+
+Amazon Bedrock provides hosted reasoning when configured. The current deployment uses the Amazon Nova Lite inference profile through the Bedrock Converse API. Model output is treated as untrusted advisory content. It does not receive write tools for operational records, financial entries or approvals.
+
+The business engine remains deterministic for cost calculations, capacity constraints, accepted quantity and earnings. A model can explain evidence, ask questions and highlight risks, but it cannot change the underlying numbers or execute a consequential action.
+
+Direct identifiers are reduced or redacted before advisory inference where the application has the relevant evidence. A missing model response or unavailable model service must not corrupt the underlying business calculation.
+
+## 6. What makes the approach different
+
+### A complete work and earnings chain
+
+The product connects buyer commitments to the actual accepted quantities that create member earnings. It does not stop at a chat assistant, a generic task board or an isolated marketplace listing.
+
+### Transparent economics
+
+Every quote can be traced to cost inputs and a margin assumption. The group can distinguish a calculated figure from a recommendation and from an approved quote.
+
+### Fairness that is operational
+
+Work allocation uses capacity and skills, while member acceptance and leader approval remain explicit. This protects the group from treating an automated recommendation as consent.
+
+### Quality linked to earnings
+
+The earnings ledger uses accepted work, not only submitted progress. Quality evidence and inspection decisions are connected to the same task record.
+
+### Human authority over money
+
+The system prepares and explains settlement records. Group approval and external payment confirmation remain separate steps.
+
+### Designed for actual participation
+
+The member experience is built around simple tasks, progress, a personal passbook, language choice and recoverable offline updates.
+
+## 7. Architecture
+
+### Frontend
+
+• React 19 and Vite 6 provide the web application.
+
+• The interface is light theme only in the current release.
+
+• Dexie stores the local offline task queue and cached member task snapshot in the browser.
+
+• The application separates the leader, member, buyer and federation experiences.
+
+### Backend
+
+• FastAPI exposes the version one API under `/api/v1`.
+
+• SQLAlchemy manages application persistence and Alembic manages schema migrations.
+
+• PostgreSQL is the production database. SQLite is supported for local development and isolated tests only.
+
+• LangGraph coordinates the six guided workflow stages.
+
+• The business service performs costing, allocation and recovery calculations.
+
+### AWS services in the current deployment
+
+• AWS Amplify hosts the frontend build.
+
+• Amazon EC2 on AWS Graviton hosts FastAPI, PostgreSQL, LangGraph orchestration and the reverse proxy.
+
+• Amazon Bedrock hosts model inference. Model weights are not installed on EC2.
+
+• Amazon S3 stores private documents, quality evidence, audio, transcription output, deployment packages and database backups.
+
+• Amazon Transcribe handles supported speech input.
+
+• Amazon Polly generates supported spoken statements.
+
+• AWS Secrets Manager stores generated application and database secrets.
+
+• AWS Systems Manager manages the instance and deployment commands without requiring public SSH access.
+
+• Amazon CloudWatch receives application, proxy and database logs, plus EC2 memory, swap, disk and CPU measurements.
+
+• Amazon SES can send invitations when a verified sender and account sending access are configured.
+
+The deployment topology and its current limits are explained in [aws.md](aws.md).
+
+## 8. Data and trust boundaries
+
+### Operational source of truth
+
+The group database contains real account, group, buyer, order, task, inventory, inspection, earnings, settlement and audit records. The Quality workspace retrieves eligible inspection tasks with one group scoped query, backed by a composite index, instead of requesting every order detail separately. Public national statistics are stored separately as reference data and are never imported as customer accounts, member capacity or production activity.
+
+### Access controls
+
+• Accounts use password hashing and signed expiring access tokens.
+
+• Protected APIs require an authenticated account.
+
+• Operational endpoints check roles and group scope.
+
+• Members are restricted to personal tasks and earnings.
+
+• Private files are retrieved through authenticated, group scoped API checks.
+
+• Partner access requests are reviewed before buyer or federation workspaces become available.
+
+### Financial controls
+
+• Monetary values are represented as integer paise.
+
+• Accepted task quantities and agreed rates create earnings entries.
+
+• Corrections are recorded as adjustments or reversals.
+
+• Settlement approval is separate from payment confirmation.
+
+• The application does not claim that a ledger entry proves a bank or UPI transfer.
+
+### Reliability and performance
+
+• Standard browser API calls have a finite request deadline. Slow or unreachable services return a recoverable message instead of leaving a loading state active forever.
+
+• Login and account creation retain a bounded authentication request and do not repeat a session lookup after a successful response.
+
+• Independent page resources are loaded separately. A missing passbook response does not have to hide the community feed, and a missing supplier quotation does not have to hide the supplier register.
+
+• Member workspace state is explicit and page rendering is protected by a recovery boundary. An unexpected component failure offers a reload path instead of leaving a blank screen.
+
+• Dashboard and order register data are loaded in batches rather than querying every buyer, task or template individually for each order.
+
+• Quality eligibility is retrieved through one group scoped endpoint backed by a composite database index. The page does not issue one detail request per order.
+
+• Offline member updates are queued locally, then synchronised when a connection returns. A local queued update is not represented as a server approved ledger entry.
+
+### AI controls
+
+• Buyer extraction remains a draft.
+
+• Costing and allocation values come from deterministic services.
+
+• Model output cannot edit records or approve actions.
+
+• Inspection decisions require an authorised human.
+
+• Settlement approval and payout are not delegated to an AI model.
+
+Read [docs/SECURITY.md](docs/SECURITY.md) and [docs/DATA_PROVENANCE.md](docs/DATA_PROVENANCE.md) before using real group data.
+
+## 9. Repository structure
 
 ```text
 SakhiSarthi/
-├── amplify.yml                       # Amplify monorepo build definition
-├── frontend/                         # React + Vite PWA
-├── backend/                          # FastAPI, SQLAlchemy, LangGraph, AWS adapters
-│   ├── app/
-│   ├── migrations/                    # Alembic 0001–0007
-│   ├── tests/
-│   └── requirements-prod.txt
-├── data/                              # Product examples and sourced public aggregate references
-├── infrastructure/aws/ec2/            # CloudFormation stack template
-├── scripts/                           # Minimal AWS create/deploy/origin/health helpers
-└── docs/                              # API, security and data provenance references
+  backend/
+    app/
+      agents/
+      core/
+      db/
+      integrations/
+      models/
+      schemas/
+      services/
+    migrations/
+    tests/
+  frontend/
+    public/
+    scripts/
+    src/
+      components/
+      lib/
+  data/
+  docs/
+  infrastructure/
+    aws/
+      ec2/
+  scripts/
+    aws/
+  README.md
+  aws.md
+  amplify.yml
 ```
 
-## Deployment in the AWS Console
+## 10. Run locally
 
-The defaults below match the current hackathon deployment environment (Sydney). Change them deliberately if your AWS account uses another Region.
+Requirements are Python 3.12 or newer, Node.js 20 or newer, npm and Git.
 
-### 1. Confirm AWS account and Bedrock access
+### Backend
 
-- In the AWS Console, select **Asia Pacific (Sydney), `ap-southeast-2`**.
-- In **Billing → Credits**, check the $100 credit balance, expiry and eligible services. Credits do not guarantee every service, tax or charge is covered.
-- Open Amazon Bedrock and verify that the account can invoke `apac.amazon.nova-lite-v1:0` in the selected Region/account plan before relying on agent inference.
-- Create a small AWS Budget and billing alerts.
+1. Open a terminal in `backend`.
+2. Create and activate a Python virtual environment using the instructions for your operating system.
+3. Install the packages listed in `requirements.txt`.
+4. Copy `.env.example` to `.env` and set a unique local secret.
+5. Keep `ENVIRONMENT=development` and use the local SQLite database unless you intentionally configure PostgreSQL.
+6. Start the API with `uvicorn app.main:app`.
 
-### 2. Deploy the frontend with Amplify
+The development API is available at `http://127.0.0.1:8000`. Interactive API documentation is available locally at `/docs`.
 
-1. Push this repository to GitHub and open **AWS Amplify → Create new app → Host web app**.
-2. Connect the repository and `main` branch.
-3. Enable **My app is a monorepo** and set the application root to `frontend`.
-4. Use the repository-root `amplify.yml`; it runs `npm run verify:routes` and `npm run build`, then publishes `frontend/dist`.
-5. Set these Amplify environment variables:
+### Frontend
 
-   | Key | Value |
-   |---|---|
-   | `AMPLIFY_MONOREPO_APP_ROOT` | `frontend` |
-   | `VITE_API_BASE` | `https://<API_HOST>/api/v1` |
+1. Open a second terminal in `frontend`.
+2. Install the packages in `package.json` with npm.
+3. Set `VITE_API_BASE` to `http://127.0.0.1:8000/api/v1` when the frontend and backend are not using the development defaults.
+4. Start Vite with `npm run dev`.
 
-6. Save and deploy. If an environment variable is changed after a build, trigger a new Amplify build; Vite embeds `VITE_*` values at build time.
-7. Copy the exact Amplify HTTPS origin (for example, `https://main.<app-id>.amplifyapp.com`).
+The local frontend is normally available at `http://localhost:5173`.
 
-### 3. Create the backend infrastructure
+### Local AWS features
 
-The CloudFormation template can be uploaded directly in the AWS Console:
+Local development can use rules only mode when Bedrock is not configured. For AWS backed tests, use an IAM Identity Center or another approved AWS credential process. Do not add long lived access keys to source code, browser storage or committed environment files.
 
-1. Open **CloudFormation → Create stack → With new resources (standard)**.
-2. Choose **Upload a template file** and select `infrastructure/aws/ec2/sakhisarthi-ec2.yaml`.
-3. Use a stack name such as `sakhiSarthi-ec2`.
-4. Select `t4g.small` as the low-cost pilot default. Confirm the console marks the selected type eligible for your account plan before creating the stack; eligibility can vary by account age/plan and Region.
-5. Keep `RootVolumeGiB=30`. Set `FrontendOrigin` to the exact Amplify origin, or temporarily use `https://localhost` and update it after Amplify is ready.
-6. Leave `KeyPairName`, `SshAllowedCidr`, `ApiDomainName` and `SesFromEmail` blank unless you intentionally configure them.
-7. Acknowledge IAM resource creation and create the stack.
-8. Wait for `CREATE_COMPLETE`; then check EC2 is Running and Systems Manager lists it as **Online**.
-9. Copy `ApiBaseUrl` and `S3BucketName` from CloudFormation Outputs. Wait until Caddy has obtained its HTTPS certificate before calling the API.
+## 11. Build and verification
 
-The template bootstraps Ubuntu 24.04 ARM64, AWS CLI v2, PostgreSQL, Caddy, SSM Agent and the CloudWatch Agent. It creates no synthetic operational data.
+Run frontend route and resilience verification from the `frontend` directory with `npm run verify`. The resilience check protects the member navigation state, page recovery boundary, bounded API requests, batch order loading and group scoped quality queue. Run the production bundle check with `npm run build` after dependencies are installed.
 
-### 4. Deploy backend releases from AWS CloudShell
+Run backend tests from the `backend` directory with `PYTHONPATH=. pytest`. Run Python compilation checks before packaging. Validate the CloudFormation template and deployment scripts before changing AWS infrastructure.
 
-Open CloudShell in the **same Region** as the stack. For the current repository:
+The current packaged source has passed JavaScript and JSX parsing, frontend route verification, frontend resilience verification, backend API checks and the available backend test suite. The dashboard and order register batch related records, the Quality workspace uses a single group scoped eligible task query backed by a composite index to avoid a request per order, and page refresh handlers always close their loading state even when a service or response fails. In the packaging environment, the backend suite reported 19 passed and 3 skipped because optional LangGraph and password hashing packages were not installed. A complete Vite build and live AWS integration test must be performed in the target environment before a public production release.
 
-```bash
-git clone https://github.com/ayushdevvv/sakhi.git
-cd sakhi
-export AWS_REGION=ap-southeast-2
-export STACK_NAME=sakhiSarthi-ec2
-bash scripts/deploy-ec2.sh
-```
+## 12. Hackathon presentation plan
 
-The deploy helper:
+A credible presentation should demonstrate a complete, user generated order journey rather than a collection of disconnected screens.
 
-1. Reads the EC2 instance ID and private S3 bucket from CloudFormation outputs.
-2. Packages backend, data and only the required remote deployment helpers.
-3. Uploads a versioned release archive to private S3.
-4. Calls SSM Run Command using JSON input (not fragile CLI shorthand parsing).
-5. Installs production Python dependencies on EC2, runs PostgreSQL migrations with the same environment file used by systemd, initialises LangGraph PostgreSQL checkpoint tables, atomically switches the release and restarts the API.
-6. Verifies `/health/ready` reports PostgreSQL and the expected Alembic revision.
+1. A leader creates a real workspace and records a buyer requirement.
+2. Order Intelligence extracts a reviewable draft and shows missing terms.
+3. TrueCost displays the material, labour, packaging, transport and overhead calculation with the margin assumption.
+4. FairWork proposes a skill and capacity aware distribution. Show that a member acceptance and leader approval are required.
+5. A member records progress from the member workspace. Show how a low connectivity update is queued and synchronised when online.
+6. A quality inspector reviews submitted work and records accepted and rejected quantities.
+7. The member passbook reflects accepted work at the agreed rate. A settlement draft is prepared for group approval.
+8. The buyer sees the progress of the buyer's own order.
 
-If the deployment command fails, inspect **Systems Manager → Run Command → command history → instance output** before retrying. Do not stamp Alembic revisions or delete database files to bypass a migration failure.
+### Outcomes to measure during a pilot
 
-### 5. Configure CORS and verify the connection
+Do not present hypothetical values as observed impact. Capture a baseline, run a supervised workflow and report measured results.
 
-From CloudShell, or through Systems Manager Run Command, configure the exact Amplify origin. The bundled helper is:
+• Time from first buyer request to a verified quote.
 
-```bash
-export AWS_REGION=ap-southeast-2
-export STACK_NAME=sakhiSarthi-ec2
-bash scripts/set-frontend-origin.sh https://main.<app-id>.amplifyapp.com
-```
+• Difference between estimated and recorded production cost.
 
-Then verify:
+• Percentage of proposed tasks accepted by members.
 
-```bash
-curl -i https://<API_HOST>/health
-curl -i https://<API_HOST>/health/ready
-```
+• On time completion rate by order.
 
-Production readiness should report:
+• Inspection pass and rework quantities.
 
-```json
-{
-  "status": "ready",
-  "database": "postgresql",
-  "migration": "0007_daily_member_availability",
-  "environment": "production"
-}
-```
+• Time between accepted work and settlement approval.
 
-A CORS preflight from the Amplify origin should return `Access-Control-Allow-Origin` with the exact Amplify HTTPS origin and `Access-Control-Allow-Credentials: true`.
+• Member earnings visibility and the number of ledger questions resolved.
 
-### Current pilot deployment reference
+• Offline update synchronisation success and conflict rate.
 
-The configured pilot environment (30 November 2026) has used:
+### Five minute judging narrative
 
-- Amplify: `https://main.d2xtg6qpoho8mr.amplifyapp.com/`
-- API base: `https://3.24.170.156.sslip.io/api/v1`
-- Region: `ap-southeast-2`
-- EC2 type: `t4g.small`
-- Stack name: `sakhiSarthi-ec2`
+Start with the fragmented workflow faced by a group enterprise. Show the complete order lifecycle. Pause on the costing inputs and the member acceptance screen because they make the business rules visible. Show the inspector decision before earnings appear. Finish with the member passbook and buyer view. Explain that AI adds interpretation while the deterministic business engine and human approval controls protect the economic record.
 
-These are environment-specific endpoints, not credentials. Replace them if the stack/IP/Amplify app changes.
+## 13. Known scope and responsible claims
 
-## Configuration and security
+• The current AWS setup is a single EC2 application and database host. It is suitable for a controlled hackathon or early pilot, not high availability at scale.
 
-- Production environment values are generated by CloudFormation and AWS Secrets Manager. EC2 obtains temporary AWS credentials from its instance profile; never put AWS access keys in source, Amplify variables or the browser.
-- `DATABASE_URL` and `LANGGRAPH_CHECKPOINT_URL` are explicit PostgreSQL URLs in production. Production readiness rejects SQLite and an outdated migration revision.
-- PostgreSQL listens locally; do not open port 5432 in the EC2 security group.
-- S3 blocks public access, enforces TLS and uses server-side encryption. Private file access is mediated by the API and group/record checks.
-- Production workspaces require authenticated accounts; no public role-entry or quick-login mode is available.
-- Never commit `.env`, passwords, JWT signing secrets, AWS access keys or real member financial/contact data.
-- LLM output is untrusted proposal text. Costing, allocation constraints and earnings are deterministic; quotes, allocations, inspections and settlements retain human approval controls.
-- A settlement ledger entry is not proof of bank/UPI transfer. Real payouts need a separately authorised payment provider and reconciliation process.
-- The EC2+local-PostgreSQL topology is a hackathon/pilot setup, not high availability. Verify S3 backup restore, tenant isolation, security, consent, retention and incident response before onboarding real SHGs.
+• No live payment gateway is integrated. External payments are recorded after they happen.
 
-## Local development
+• The public government figures are bundled reference data, not a live government system integration.
 
-Requirements: Python 3.12+, Node.js 20+ and Git.
+• Supplier quotations are entered by users. The system does not claim a live market price feed.
 
-Backend (terminal 1):
+• The current community begins with real user submitted profiles and posts. It does not fabricate activity to make the network appear populated.
 
-```bash
-cd backend
-python -m venv .venv
-# Linux / macOS / WSL: source .venv/bin/activate
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-pip install -r requirements.txt
-cp .env.example .env
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
+• A model observation is not a verified fact, inspection result or approval.
 
-Frontend (terminal 2):
+• Live Bedrock model access, speech service permissions, backup restoration and full browser flows must be checked in the target AWS account.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+## 14. Documentation
 
-Local development defaults to SQLite for convenience. **Production uses PostgreSQL only.** To run AWS-backed features locally, authenticate through AWS IAM Identity Center/CLI and configure the AWS values in `backend/.env`; do not add static credentials to source files.
+• [AWS architecture and operations](aws.md)
 
-## References
+• [API reference](docs/API.md)
 
-- [API reference](docs/API.md)
-- [Security controls and pilot checklist](docs/SECURITY.md)
-- [Public-data provenance and responsible use](docs/DATA_PROVENANCE.md)
+• [Security and trust controls](docs/SECURITY.md)
 
-## Validation performed for this source archive
+• [Data provenance and responsible use](docs/DATA_PROVENANCE.md)
 
-- Backend suite: **19 passed, 3 skipped** in the packaging environment. The skipped tests require optional LangGraph and `pwdlib` packages that are declared in the project requirements but were not installed in that environment.
-- Python compilation: passed for application, migrations, tests and the production-check script.
-- Frontend route verification: passed.
-- Bash syntax validation: passed for all retained deployment and backup scripts.
-- CloudFormation YAML structure: parsed successfully (22 resources, 8 parameters, 7 outputs). This is a syntax/structure check, not an AWS deployment or full CloudFormation semantic validation.
-- A complete Vite production bundle and live AWS model/voice/backup tests must still be run in the target account.
+## 15. Project principle
 
-## Release status
+**A group should be able to answer four questions at any point: what did we promise, who is doing the work, what has been accepted, and what does each member earn?**
 
-This repository describes the currently deployed hackathon/pilot architecture, but each AWS account must independently verify model access, IAM permissions, live Bedrock/voice calls, backup restoration and the complete browser signup/order workflow. A green infrastructure stack or `/health/ready` response alone is not proof that every external AWS integration has passed an end-to-end test.
-
-## Product suite navigation refresh (30 Nov 2026)
-
-The leader workspace now exposes the six core operating capabilities as first-class destinations:
-
-- **Order Intelligence** — buyer request text, voice notes and supported order-document intake into a reviewable draft.
-- **Costing & Pricing** — deterministic costing and margin/quote analysis against a recorded order.
-- **FairWork** — skill- and capacity-aware allocation proposals with fairness constraints.
-- **Production Coordinator** — production tracking and delivery-risk/recovery planning (the existing Rescue Lab flow).
-- **Quality Copilot** — inspector checklist/evidence review and defect classification support.
-- **Earnings & Settlement** — accepted-work reconciliation and settlement explanation.
-
-Order Intelligence and Costing & Pricing are now direct navigation entries into their dedicated workflow presets. The other four capabilities retain their existing operational pages and underlying business APIs. Navigation routes are deep-linkable. The workspace content canvas is edge-aligned to the sidebar with consistent interior padding, and mobile layouts use the slide-in navigation drawer and single-column workflow forms/cards.
-
-These workflows remain evidence-based and approval-gated: generated recommendations do not silently accept orders, assign work, approve quality, or move money.
+SakhiSarthi makes those answers visible while keeping the authority with the people and groups whose work and livelihoods are represented.

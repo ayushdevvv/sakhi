@@ -7,7 +7,9 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "verify:routes": "node scripts/verify-routes.mjs"
+    "verify:routes": "node scripts/verify-routes.mjs",
+    "verify:resilience": "node scripts/verify-resilience.mjs",
+    "verify": "npm run verify:routes && npm run verify:resilience"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

@@ -80,3 +80,64 @@ def test_removed_public_entry_routes_are_not_available(client: TestClient):
     for path in ("/api/v1/demo/session?role=leader", "/api/v1/workspace/session?role=leader"):
         response = client.get(path)
         assert response.status_code == 404, (path, response.text)
+
+def test_quality_eligible_tasks_returns_only_unaccepted_completed_work(client: TestClient):
+    leader_headers = bearer(client, "leader@test.sakhisarthi.invalid", "Leader@SakhiSarthi2026!")
+    response = client.get("/api/v1/quality/eligible-tasks", headers=leader_headers)
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert rows
+    assert all(row["completed_quantity"] > row["accepted_quantity"] for row in rows)
+    assert all(row["order_id"] and row["order_code"] and row["product_name"] for row in rows)
+
+    member_headers = bearer(client, "member@test.sakhisarthi.invalid", "Member@SakhiSarthi2026!")
+    forbidden = client.get("/api/v1/quality/eligible-tasks", headers=member_headers)
+    assert forbidden.status_code == 403
+
+
+
+def test_order_register_uses_bounded_database_queries(client: TestClient):
+    """The order register query count must not grow once per order."""
+    headers = bearer(client, "leader@test.sakhisarthi.invalid", "Leader@SakhiSarthi2026!")
+    statements: list[str] = []
+
+    def record_select(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("select"):
+            statements.append(statement)
+
+    from sqlalchemy import event
+
+    event.listen(engine, "before_cursor_execute", record_select)
+    try:
+        response = client.get("/api/v1/orders", headers=headers)
+    finally:
+        event.remove(engine, "before_cursor_execute", record_select)
+
+    assert response.status_code == 200, response.text
+    rows = response.json()
+    assert len(rows) >= 2
+    assert all({"id", "order_code", "buyer_name", "completion_pct"} <= row.keys() for row in rows)
+    assert len(statements) <= 12, f"Order register executed {len(statements)} SELECT statements for {len(rows)} orders"
+
+
+def test_dashboard_uses_bounded_database_queries(client: TestClient):
+    """Dashboard reads related orders, tasks and people in batches."""
+    headers = bearer(client, "leader@test.sakhisarthi.invalid", "Leader@SakhiSarthi2026!")
+    statements: list[str] = []
+
+    def record_select(_conn, _cursor, statement, _parameters, _context, _executemany):
+        if statement.lstrip().lower().startswith("select"):
+            statements.append(statement)
+
+    from sqlalchemy import event
+
+    event.listen(engine, "before_cursor_execute", record_select)
+    try:
+        response = client.get("/api/v1/dashboard", headers=headers)
+    finally:
+        event.remove(engine, "before_cursor_execute", record_select)
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert "metrics" in body and "orders" in body and "tasks_at_risk" in body
+    assert len(statements) <= 14, f"Dashboard executed {len(statements)} SELECT statements for the seeded group"

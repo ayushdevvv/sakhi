@@ -47,10 +47,19 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
   const refresh = async () => {
     setLoading(true);
     try {
-      const [c, o, r] = await Promise.all([api("/agents/catalog"), api("/orders"), api("/agents/runs")]);
-      setCatalog(c); setOrders(o); setRuns(r);
-    } catch (error) { notify(error.message, "error"); }
-    finally { setLoading(false); }
+      const results = await Promise.allSettled([api("/agents/catalog"), api("/orders"), api("/agents/runs")]);
+      const [catalogResult, ordersResult, runsResult] = results;
+      if (catalogResult.status === "fulfilled") setCatalog(catalogResult.value && typeof catalogResult.value === "object" ? catalogResult.value : {});
+      else notify(catalogResult.reason?.message || "Workflow information is temporarily unavailable.", "error");
+      if (ordersResult.status === "fulfilled") setOrders(Array.isArray(ordersResult.value) ? ordersResult.value : []);
+      else notify("Orders could not be refreshed. You can still review available workflow guidance.", "warning");
+      if (runsResult.status === "fulfilled") setRuns(Array.isArray(runsResult.value) ? runsResult.value : []);
+      else notify("Previous workflow history is unavailable right now.", "warning");
+    } catch (error) {
+      notify(error?.message || "Guided workflows could not be refreshed.", "error");
+    } finally {
+      setLoading(false);
+    }
   };
   useEffect(() => {
     setWorkflow(initialWorkflow);
@@ -99,14 +108,14 @@ export default function AgentStudioPage({ notify, initialWorkflow = "full_order_
       let response;
       if (workflow === "order_intake" && orderFile) {
         const formData = new FormData(); formData.append("file", orderFile);
-        const uploaded = await api("/files?entity_type=order", { method: "POST", body: formData });
-        const draft = await api("/agents/order-intake/inspect-file", { method: "POST", body: JSON.stringify({ file_id: uploaded.id }) });
+        const uploaded = await api("/files?entity_type=order", { method: "POST", body: formData, timeoutMs: 60000 });
+        const draft = await api("/agents/order-intake/inspect-file", { method: "POST", body: JSON.stringify({ file_id: uploaded.id }), timeoutMs: 90000 });
         response = { run_id: draft.run_id, workflow: "order_intake_file", status: "completed", result: draft, trace: [{ agent: "Order review", version: "1.0.0", provider: draft.provider, summary: "Extracted fields from the uploaded order document; missing terms remain unconfirmed." }] };
       } else {
         response = await api("/agents/run", { method: "POST", body: JSON.stringify({
           workflow, order_id: orderId || null,
           input_data: { text: requestText, days_available: days, days_remaining: days },
-        }) });
+        }), timeoutMs: 90000 });
       }
       setResult(response); notify("Business review completed. Check the recommendations before taking action.");
       const updated = await api("/agents/runs"); setRuns(updated);

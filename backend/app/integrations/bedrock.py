@@ -28,11 +28,17 @@ def _client():
         raise BedrockNotConfigured("Configure AWS_BEDROCK_ENABLED=true and BEDROCK_MODEL_ID to enable Amazon Bedrock.")
     try:
         import boto3
+        from botocore.config import Config
     except ImportError as exc:  # pragma: no cover - deployment dependency
         raise BedrockNotConfigured("Install boto3 to use Amazon Bedrock.") from exc
     # On EC2 this resolves the instance profile automatically. Never put AWS access
     # keys in the frontend or source tree.
-    return boto3.client("bedrock-runtime", region_name=settings.aws_region)
+    client_config = Config(
+        connect_timeout=5,
+        read_timeout=70,
+        retries={"total_max_attempts": 1},
+    )
+    return boto3.client("bedrock-runtime", region_name=settings.aws_region, config=client_config)
 
 
 def _extract_json(text: str) -> dict[str, Any]:
